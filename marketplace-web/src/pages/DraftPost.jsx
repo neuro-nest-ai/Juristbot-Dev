@@ -96,7 +96,7 @@ export default function DraftPost() {
 
           <section className="form-section">
             <div className="section-label"><span className="section-badge">C</span><div><strong>Deliverables</strong><small>File formats you want to receive.</small></div></div>
-            <div className="deliverables">{['DOC', 'PDF'].map((item) => <button type="button" key={item} className={`deliverable ${deliverables.includes(item) ? 'selected' : ''}`} onClick={() => toggleDeliverable(item)}><span className="deliverable-check">{deliverables.includes(item) ? '✓' : ''}</span>{item}</button>)}</div>
+            <div className="deliverables">{['DOC', 'PDF'].map((item) => <button type="button" key={item} className={`deliverable ${deliverables.includes(item) ? 'selected' : ''}`} onClick={() => toggleDeliverable(item)}><span className="deliverable-check">{deliverables.includes(item) ? <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M10 3L4.5 8.5L2 6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" stroke="white" /></svg> : null}</span>{item}</button>)}</div>
           </section>
 
           <section className="form-section">
