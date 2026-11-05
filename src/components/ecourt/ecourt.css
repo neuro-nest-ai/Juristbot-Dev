@@ -31,7 +31,7 @@
   --ec-error-bg: #2a1416;  --ec-error-line: #5c2328;  --ec-error-text: #fecaca;
   --ec-ok-bg: #0f2a22;     --ec-ok-line: #1f5c4c;     --ec-ok-text: #a7f3d0;
 
-  margin-left: 265px;               /* fixed sidebar width (navbar.css .navbars) */
+  margin-left: 284px;               /* fixed sidebar width (navbar.css .navbars) */
   min-height: 100vh;
   padding: 74px 28px 48px;          /* 50px fixed top-nav + gap */
   font-family: "Figtree", sans-serif;

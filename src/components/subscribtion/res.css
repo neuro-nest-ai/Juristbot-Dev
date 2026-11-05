@@ -443,6 +443,172 @@
   animation: fadeIn 1s ease-in-out;
 }
 
+.marketplace-payment-success {
+  min-height: 100vh;
+  background: #f5f5f3;
+  color: #141414;
+  font-family: "DM Sans", "Figtree", Arial, sans-serif;
+}
+
+.marketplace-payment-success-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 72px;
+  box-sizing: border-box;
+  padding: 0 32px;
+  border-bottom: 1px solid #e5e5e5;
+  background: #ffffff;
+  color: #5f5d58;
+  font-size: 13px;
+}
+
+.marketplace-payment-success-breadcrumb b {
+  color: #aaa9a3;
+}
+
+.marketplace-payment-success-breadcrumb strong {
+  color: #141414;
+}
+
+.marketplace-payment-success-breadcrumb > div {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.marketplace-payment-success-breadcrumb button {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border: 1px solid #e4e3df;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #343431;
+  font-size: 22px;
+}
+
+.marketplace-payment-success-content {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 80px 20px 60px;
+  text-align: center;
+}
+
+.marketplace-payment-success-icon {
+  display: grid;
+  width: 98px;
+  height: 98px;
+  place-items: center;
+  margin-bottom: 12px;
+  border: 10px solid #e6eee9;
+  border-radius: 50%;
+  background: #dff5e6;
+  color: #18723c;
+  font-size: 48px;
+  font-weight: 700;
+}
+
+.marketplace-payment-success-content h1 {
+  margin: 0 0 12px;
+  font-family: "Sora", "DM Sans", Arial, sans-serif;
+  font-size: 30px;
+  letter-spacing: -0.04em;
+}
+
+.marketplace-payment-success-content > p {
+  margin: 0 0 20px;
+  color: #6a6863;
+  font-size: 15px;
+}
+
+.marketplace-payment-success-card {
+  width: min(560px, 100%);
+  box-sizing: border-box;
+  padding: 14px 24px;
+  border: 1px solid #e4e3df;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 10px 22px rgba(20, 20, 20, 0.06);
+  text-align: left;
+}
+
+.marketplace-payment-success-card p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 43px;
+  margin: 0;
+  border-bottom: 1px solid #efeeeb;
+  color: #6a6863;
+  font-size: 14px;
+}
+
+.marketplace-payment-success-card p:last-child {
+  border-bottom: 0;
+}
+
+.marketplace-payment-success-card strong {
+  color: #141414;
+  font-size: 14px;
+  text-align: right;
+}
+
+.marketplace-payment-success-card mark {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #dff5e6;
+  color: #18723c;
+  font-size: 12px;
+}
+
+.marketplace-payment-success-back {
+  width: 166px;
+  height: 50px;
+  margin-top: 14px;
+  border: 1px solid #f5b400;
+  border-radius: 12px;
+  background: #f5b400;
+  color: #141414;
+  font: 600 15px "DM Sans", Arial, sans-serif;
+}
+
+.marketplace-payment-success-receipt {
+  margin-top: 14px;
+  border: 0;
+  background: transparent;
+  color: #806000;
+  font: 600 14px "DM Sans", Arial, sans-serif;
+  text-decoration: underline;
+}
+
+@media (max-width: 575.98px) {
+  .marketplace-payment-success-breadcrumb {
+    padding: 0 16px;
+    font-size: 11px;
+  }
+
+  .marketplace-payment-success-breadcrumb button {
+    width: 36px;
+    height: 36px;
+  }
+
+  .marketplace-payment-success-content {
+    padding-top: 48px;
+  }
+
+  .marketplace-payment-success-content h1 {
+    font-size: 25px;
+  }
+
+  .marketplace-payment-success-card {
+    padding: 10px 16px;
+  }
+}
+
 .payment-success-card {
   text-align: center;
   padding: 40px;

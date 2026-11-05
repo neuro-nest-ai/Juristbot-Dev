@@ -2030,7 +2030,7 @@ function Navbar() {
   return (
     <>
       <ToastContainer />
-      <div className="top-nav">
+      <div className={`top-nav ${isEcourtMode ? "module-top-nav" : ""}`}>
         <FontAwesomeIcon icon={faBarsStaggered} className="mobile-nav-btn" onClick={() => setVisible((prev) => !prev)} />
         <img src={logo} alt="logo" className="top-logo" />
         <div className="profile">
@@ -2110,10 +2110,21 @@ function Navbar() {
 
       </div>
       <div className="">
-        <nav ref={navref} className={visible ? "navbars open" : "navbars"}>
+        <nav ref={navref} className={`${visible ? "navbars open" : "navbars"} ${isEcourtMode ? "module-navbars" : ""}`}>
           {isEcourtMode ? (
           /* ── eCourts SIDEBAR (/ecourt/*) ── */
           <div className="nav-top">
+            <div className="nav-fixed-top module-nav-fixed">
+              <div className="newchat-row">
+                <button type="button" className="newchatbtn" onClick={startScenarioChat}>
+                  New Chat
+                  <FontAwesomeIcon icon={faPenToSquare} />
+                </button>
+                <button type="button" className="history-search-btn" title="Search chats" aria-label="Search chats" onClick={openSearch}>
+                  <FontAwesomeIcon icon={faMagnifyingGlass} />
+                </button>
+              </div>
+            </div>
             <div className="scrollable module-scroll">
               <div className="module-nav">
                 <div className="module-nav-label">Workspace</div>
@@ -2135,11 +2146,11 @@ function Navbar() {
                   <span>e-Courts</span>
                   <FontAwesomeIcon
                     icon={faChevronDown}
-                    className={`module-nav-caret ${onEcourtPage && ecourtOpen ? "open" : ""}`}
+                    className={`module-nav-caret ${(onEcourtPage || underPath(location.pathname, "/marketplace")) && ecourtOpen ? "open" : ""}`}
                   />
                 </button>
 
-                {onEcourtPage && ecourtOpen && (
+                {(onEcourtPage || underPath(location.pathname, "/marketplace")) && ecourtOpen && (
                   <div className="ecourt-nav-panel">
                     {ECOURT_LINKS.map((link) => (
                       <Link
@@ -2157,15 +2168,19 @@ function Navbar() {
 
                 {/* Marketplace */}
                 {EXTRA_MODULES.filter((m) => m.key !== "citations").map((m) => (
-                  <Link
-                    key={m.key}
-                    to={m.to}
-                    className={`module-nav-item ${underPath(location.pathname, m.to) ? "active" : ""}`}
-                    onClick={() => setVisible(false)}
-                  >
-                    <FontAwesomeIcon icon={m.icon} className="module-nav-icon" />
-                    <span>{m.label}</span>
-                  </Link>
+                  <React.Fragment key={m.key}>
+                    <Link to={m.to} className={`module-nav-item ${underPath(location.pathname, m.to) ? "active" : ""}`} onClick={() => setVisible(false)}>
+                      <FontAwesomeIcon icon={m.icon} className="module-nav-icon" />
+                      <span>Legal Marketplace</span>
+                      <FontAwesomeIcon icon={faChevronDown} className="module-nav-caret open" />
+                    </Link>
+                    {underPath(location.pathname, m.to) && (
+                      <div className="ecourt-nav-panel marketplace-nav-panel">
+                        <Link to="/marketplace" className="ecourt-nav-item" onClick={() => setVisible(false)}><span>Need A Legal Draft</span></Link>
+                        <Link to="/marketplace" className="ecourt-nav-item" onClick={() => setVisible(false)}><span>My Assignments</span></Link>
+                      </div>
+                    )}
+                  </React.Fragment>
                 ))}
 
                 {/* Citations (opens a sub-list like e-Courts) */}
@@ -2176,7 +2191,7 @@ function Navbar() {
                   aria-expanded={onCitationsPage && citeOpen}
                 >
                   <FontAwesomeIcon icon={faBookOpen} className="module-nav-icon" />
-                  <span>Citations</span>
+                  <span>Citation</span>
                   <FontAwesomeIcon
                     icon={faChevronDown}
                     className={`module-nav-caret ${onCitationsPage && citeOpen ? "open" : ""}`}

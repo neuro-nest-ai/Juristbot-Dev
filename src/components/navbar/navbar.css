@@ -1052,7 +1052,7 @@ border-top: 1px solid rgba(128,128,128,0.15);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  width: 265px;
+  width: 284px;
   height: calc(100vh - 50px);
   background-color: var(--sidebar-bg);
   transform: translateX(0);
@@ -2429,4 +2429,59 @@ border-top: 1px solid rgba(128,128,128,0.15);
 .soon-back:hover {
   background: var(--newchat-bgs-hover, rgba(128, 128, 128, 0.15));
   color: rgba(255, 196, 43, 1);
+}
+
+.top-nav.module-top-nav {
+  right: auto;
+  width: 284px;
+  box-sizing: border-box;
+}
+
+.top-nav.module-top-nav .profile {
+  display: none;
+}
+
+.navbars.module-navbars {
+  background: #0d0d0f;
+}
+
+.module-navbars .module-nav-label {
+  display: none;
+  color: #8d8d94;
+}
+
+.module-navbars .module-nav-item {
+  color: #f4f4f5 !important;
+}
+
+.module-navbars .module-nav-item.active {
+  background: #624b00;
+  border-color: #f5b400;
+}
+
+.module-navbars .module-nav-icon,
+.module-navbars .module-nav-caret,
+.module-navbars .ecourt-nav-icon {
+  color: #d5d5da;
+}
+
+.module-navbars .module-nav-item.active .module-nav-icon,
+.module-navbars .module-nav-item.active .module-nav-caret {
+  color: #f5b400;
+}
+
+.module-navbars .ecourt-nav-panel {
+  border-left-color: #77777d;
+}
+
+.module-navbars .ecourt-nav-item {
+  color: #f4f4f5 !important;
+}
+
+.module-navbars .ecourt-nav-icon {
+  display: none;
+}
+
+.module-nav-fixed {
+  border-bottom: 0;
 }
