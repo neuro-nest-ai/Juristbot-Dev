@@ -18,6 +18,11 @@ dotenv.config({ path: `.env.${env}` });
 console.log(`🌍 Running in ${env} mode`);
 
 const port = process.env.PORT || 3001;
+const marketplaceMemoryMode = process.env.MARKETPLACE_MEMORY_MODE === 'true' || env === 'Dev';
+
+if (marketplaceMemoryMode) {
+    server.listen(port, () => console.log(`✅ Dev server running on port ${port}`));
+}
 
 // ── CORS ─────────────────────────────────────────────────────────────────────
 const allowedOrigins = [
@@ -44,12 +49,23 @@ const { initSocket } = require('./test');
 (async () => {
     try {
         await authenticateAppRoleAndVerifySecret();
-        await connectToMongo();
+        if (!marketplaceMemoryMode) {
+            try {
+                await connectToMongo();
+            } catch (mongoError) {
+                if (process.env.NODE_ENV !== 'Dev') throw mongoError;
+                console.warn('⚠️ MongoDB unavailable in Dev mode; continuing with MySQL-backed routes.');
+            }
+        } else {
+            console.warn('⚠️ Marketplace memory mode enabled; skipping MongoDB startup dependency.');
+        }
 
         // ── Middleware ────────────────────────────────────────────────────────
         app.use(cors(corsOptions));
         app.options('*', cors(corsOptions));        // handle preflight for ALL routes
 
+        const marketplaceWebhookRoute = require('./src/routes/marketplaceWebhookRoute');
+        app.use('/webhooks/razorpay/marketplace', express.raw({ type: 'application/json', limit: '1mb' }), marketplaceWebhookRoute);
         app.use(express.json({ limit: '50mb' }));
         app.use(logRequestResponse);
 
@@ -64,11 +80,11 @@ const { initSocket } = require('./test');
         // ── Socket + Error handler ────────────────────────────────────────────
         initSocket(server);
         app.use(errorHandler);
-        require('./src/cron/expireTrialPack'); 
+        if (process.env.MARKETPLACE_MEMORY_MODE !== 'true') {
+            server.listen(port, () => console.log(`✅ Server running on port ${port}`));
+        }
+        require('./src/cron/expireTrialPack');
         trialCron.startTrialCron();
-        server.listen(port, () => {
-            console.log(`✅ Server running on port ${port}`);
-        });
 
     } catch (err) {
         console.error('❌ Server failed to start:', err);

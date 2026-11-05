@@ -14,6 +14,7 @@
     const documents = require('./documents');
     const ecourtRoute = require('./ecourtRoute');
     const ecourtWebhookRoute = require('./ecourtWebhookRoute');
+    const marketplaceRoutes = require('./marketplaceRoutes');
     const appRoutesAssigner = (app) => {
 
     app.use('/auth', userRoutes);
@@ -31,6 +32,7 @@
     app.use ('/document_ledger', documents);
     app.use('/webhooks/whatsapp',ecourtWebhookRoute);
     app.use('/ecourt', authorization, ecourtRoute);
+    app.use('/marketplace', authorization, marketplaceRoutes);
 
    };
     module.exports = appRoutesAssigner;
