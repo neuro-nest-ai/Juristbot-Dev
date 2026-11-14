@@ -1,14 +1,17 @@
 /* The JSX naming rule is disabled to preserve the required Marketplace_ namespace. */
 /* eslint-disable react/jsx-pascal-case */
-import React, { useEffect, useRef, useState } from 'react';
+/* eslint-disable no-unreachable */
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf';
 import { useNavigate } from 'react-router-dom';
 import '../ecourt/ecourt.css';
 import marketplaceRobot from '../../Landingpage/assetes/botlogo.svg';
 import config from '../config/config';
 import './marketplace.css';
 
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.js`;
+
 const Marketplace_MaxUploadBytes = 50 * 1024 * 1024;
-const Marketplace_MaxSingleUploadBytes = 10 * 1024 * 1024;
 const Marketplace_MaxDescriptionLength = 6000;
 const Marketplace_MinDescriptionLength = 20;
 const Marketplace_MaxTitleLength = 255;
@@ -41,8 +44,26 @@ async function Marketplace_ReadResponse(response) {
   }
 }
 
+function Marketplace_IsDocumentPreviewSource(source, fileName = '') {
+  const value = String(source || '').trim();
+  if (!value || value.startsWith('<')) return false;
+  return value.startsWith('data:application/pdf') || value.startsWith('blob:') || /\.pdf($|[?#])/i.test(fileName || value);
+}
+
 function Marketplace_NotificationStorageKey() {
-  return `marketplaceNotifications:${localStorage.getItem('authToken') || 'guest'}`;
+  return `marketplaceNotifications:${sessionStorage.getItem('authToken') || 'guest'}`;
+}
+
+function Marketplace_HiddenNotificationStorageKey() {
+  return `marketplaceHiddenNotifications:${sessionStorage.getItem('authToken') || 'guest'}`;
+}
+
+function Marketplace_ReadHiddenNotificationIds() {
+  try {
+    return JSON.parse(localStorage.getItem(Marketplace_HiddenNotificationStorageKey()) || '[]').map(String);
+  } catch (error) {
+    return [];
+  }
 }
 
 function Marketplace_ReadLocalNotifications() {
@@ -53,9 +74,63 @@ function Marketplace_ReadLocalNotifications() {
   }
 }
 
+function Marketplace_ReadSessionJson(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || 'null');
+  } catch (error) {
+    return null;
+  }
+}
+
 function Marketplace_SaveLocalNotification(notification) {
   const notifications = Marketplace_ReadLocalNotifications();
   localStorage.setItem(Marketplace_NotificationStorageKey(), JSON.stringify([notification, ...notifications]));
+}
+
+function Marketplace_ReadLocalDrafts(requirementId) {
+  try {
+    return JSON.parse(localStorage.getItem(`marketplaceDrafts:${requirementId}`) || '[]');
+  } catch (error) {
+    return [];
+  }
+}
+
+function Marketplace_MergeDrafts(...draftSources) {
+  const drafts = new Map();
+  draftSources.flat().filter(Boolean).forEach((draft) => {
+    const normalized = typeof draft === 'string' ? { file_name: draft } : draft;
+    const key = normalized.revision_number
+      ? `${normalized.requirement_id || ''}:${normalized.revision_number}:${normalized.file_name || normalized.name || ''}`
+      : normalized.id || `${normalized.requirement_id || ''}:${normalized.file_name || normalized.name || ''}`;
+    drafts.set(String(key), normalized);
+  });
+  return [...drafts.values()].sort((a, b) => {
+    const revisionDifference = Number(a.revision_number || 0) - Number(b.revision_number || 0);
+    return revisionDifference || new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime();
+  });
+}
+
+function Marketplace_SaveLocalDraft(requirementId, draft) {
+  localStorage.setItem(`marketplaceDrafts:${requirementId}`, JSON.stringify([...Marketplace_ReadLocalDrafts(requirementId), draft]));
+}
+
+function Marketplace_MessageStorageKey(requirementId) {
+  return `marketplaceMessages:${sessionStorage.getItem('authToken') || 'guest'}:${requirementId}`;
+}
+
+function Marketplace_ReadLocalMessages(requirementId) {
+  try {
+    return JSON.parse(localStorage.getItem(Marketplace_MessageStorageKey(requirementId)) || '[]');
+  } catch (error) {
+    return [];
+  }
+}
+
+function Marketplace_SaveLocalMessage(requirementId, message) {
+  const messages = Marketplace_ReadLocalMessages(requirementId);
+  if (!messages.some((item) => String(item.id) === String(message.id))) {
+    localStorage.setItem(Marketplace_MessageStorageKey(requirementId), JSON.stringify([...messages, message]));
+  }
 }
 
 function Marketplace_SearchIcon() {
@@ -71,6 +146,14 @@ function Marketplace_BellIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
       <path d="M7.5 15.75H10.5M4.5 6C4.5 4.80653 4.97411 3.66193 5.81802 2.81802C6.66193 1.97411 7.80653 1.5 9 1.5C10.1935 1.5 11.3381 1.97411 12.182 2.81802C13.0259 3.66193 13.5 4.80653 13.5 6C13.5 11.25 15.75 12.75 15.75 12.75H2.25C2.25 12.75 4.5 11.25 4.5 6Z" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round" stroke="#3B3A37" />
+    </svg>
+  );
+}
+
+function Marketplace_EditIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+      <path d="M8.16667 2.33337L11.6667 5.83337L5.25 12.25H1.75V8.75004L8.16667 2.33337Z" strokeWidth="1.16667" strokeLinecap="round" strokeLinejoin="round" stroke="#5F5D58" />
     </svg>
   );
 }
@@ -162,6 +245,34 @@ function Marketplace_FormatTime(value) {
   return `${String(displayHours).padStart(2, '0')}:${String(minutes).padStart(2, '0')} ${suffix}`;
 }
 
+function Marketplace_CurrentUserName() {
+  try {
+    const token = sessionStorage.getItem('authToken');
+    return token ? JSON.parse(atob(token.split('.')[1])).username || 'Advocate' : 'Advocate';
+  } catch (error) {
+    return 'Advocate';
+  }
+}
+
+function Marketplace_CurrentUserId() {
+  try {
+    const token = sessionStorage.getItem('authToken') || localStorage.getItem('authToken');
+    const payload = token ? JSON.parse(atob(token.split('.')[1])) : null;
+    return payload?.id ?? payload?.userId ?? payload?.user_id ?? null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function Marketplace_Tabs({ items, active, onChange, className = '' }) {
+  return <div className={`marketplace_shared_tabs ${className}`.trim()} role="tablist">{items.map((item) => <button key={item.value} type="button" role="tab" aria-selected={active === item.value} className={active === item.value ? 'active' : ''} onClick={() => onChange(item.value)}>{item.label}</button>)}</div>;
+}
+
+function Marketplace_OptionTabs({ active, onNeedDraft, onMyPosts, onWorkspace }) {
+  const handlers = { draft: onNeedDraft, posts: onMyPosts, workspace: onWorkspace };
+  return <Marketplace_Tabs className="marketplace_option_tabs" active={active} onChange={(value) => handlers[value]?.()} items={[{ value: 'draft', label: 'Need a Legal Draft' }, { value: 'posts', label: 'My Posts' }, { value: 'workspace', label: 'Workspace' }]} />;
+}
+
 function Marketplace_FormSection({ letter, title, hint, children }) {
   return (
     <section className={`marketplace_form_section marketplace_form_section_${letter.toLowerCase()}`}>
@@ -193,17 +304,48 @@ function Marketplace_ReviewRequirement({ formValues, selectedFormats, uploadedFi
     setMarketplaceEditDraft({ values: marketplaceReviewValues, formats: marketplaceReviewFormats });
     setMarketplaceEditingSection(section);
   };
-  const marketplaceUpdateReviewValue = (field, value) => setMarketplaceEditDraft((current) => ({
-    ...current,
-    values: { ...current.values, [field]: value },
-  }));
-  const marketplaceUpdateReviewFormats = (formats) => setMarketplaceEditDraft((current) => ({ ...current, formats }));
+  const marketplaceUpdateReviewValue = (field, value) => {
+    setMarketplacePublishError('');
+    setMarketplaceEditDraft((current) => ({ ...current, values: { ...current.values, [field]: value } }));
+  };
+  const marketplaceUpdateReviewFormats = (formats) => {
+    setMarketplacePublishError('');
+    setMarketplaceEditDraft((current) => ({ ...current, formats }));
+  };
   const marketplaceCancelInlineEdit = () => {
+    setMarketplacePublishError('');
     setMarketplaceEditDraft(null);
     setMarketplaceEditingSection('');
   };
+  const marketplaceValidateInlineEdit = () => {
+    if (!marketplaceEditDraft) return [];
+    const errors = [];
+    const values = marketplaceEditDraft.values;
+    if (marketplaceEditingSection === 'request') {
+      if (!values.title.trim()) errors.push('Request title is required.');
+      if (!values.description.trim()) errors.push('Scope / Description is required.');
+      else if (values.description.trim().length < 20) errors.push('Scope / Description must be at least 20 characters.');
+    }
+    if (marketplaceEditingSection === 'delivery') {
+      if (!values.requiredBy) errors.push('Required By is required.');
+      else if (values.requiredBy < Marketplace_FutureDate()) errors.push('Required By must be a future date.');
+    }
+    if (marketplaceEditingSection === 'formats' && !marketplaceEditDraft.formats.doc && !marketplaceEditDraft.formats.pdf) {
+      errors.push('Select at least one delivery format.');
+    }
+     if (marketplaceEditingSection === 'formats' && Number(values.revisionAttempts) !== 2) {
+       errors.push('Marketplace drafts include exactly 2 revisions.');
+    }
+    return errors;
+  };
   const marketplaceSaveInlineEdit = () => {
     if (!marketplaceEditDraft) return;
+    const errors = marketplaceValidateInlineEdit();
+    if (errors.length) {
+      setMarketplacePublishError(errors.join(' '));
+      return;
+    }
+    setMarketplacePublishError('');
     setMarketplaceReviewValues(marketplaceEditDraft.values);
     setMarketplaceReviewFormats(marketplaceEditDraft.formats);
     onUpdate(marketplaceEditDraft.values, marketplaceEditDraft.formats);
@@ -226,36 +368,36 @@ function Marketplace_ReviewRequirement({ formValues, selectedFormats, uploadedFi
   return (
      <div className="marketplace_review_page">
        {marketplacePublishConfirmation && <div className="marketplace_publish_confirmation" role="status">✓ Requirement published successfully. Redirecting to Advocate Quotes...</div>}
-       {marketplacePublishError && <div className="marketplace_upload_error" role="alert">{marketplacePublishError}</div>}
+        {marketplacePublishError && <div className="marketplace_form_error" role="alert"><span>{marketplacePublishError}</span><button type="button" aria-label="Dismiss warning" onClick={() => setMarketplacePublishError('')}>×</button></div>}
        <button className="marketplace_form_back" type="button" onClick={onBack}>← Back to form</button>
       <div className="marketplace_review_heading">
         <h1>Review Your Requirement</h1>
         <p>Please verify your requirement before publishing it to the advocate marketplace.</p>
       </div>
        <section className="marketplace_review_card">
-         <div className="marketplace_review_card_heading"><span>REQUEST DETAILS</span><button type="button" onClick={() => marketplaceStartInlineEdit('request')}>✎ Edit</button></div>
+         <div className="marketplace_review_card_heading"><span>REQUEST DETAILS</span><button type="button" onClick={() => marketplaceStartInlineEdit('request')}><Marketplace_EditIcon /> Edit</button></div>
          {marketplaceEditingSection === 'request' ? <div className="marketplace_review_inline_fields">
            <input value={marketplaceEditDraft.values.title} onChange={(event) => marketplaceUpdateReviewValue('title', event.target.value)} placeholder="Request title" />
            <textarea value={marketplaceEditDraft.values.description} onChange={(event) => marketplaceUpdateReviewValue('description', event.target.value)} placeholder="Requirement description" />
-           <div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelInlineEdit}>Cancel</button><button type="button" onClick={marketplaceSaveInlineEdit}>Save changes</button></div>
+            <div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelInlineEdit}>Cancel</button><button type="button" onClick={marketplaceSaveInlineEdit} disabled={Boolean(marketplacePublishError)}>Save changes</button></div>
          </div> : <><h2>{marketplaceReviewValues.title || 'Untitled requirement'}</h2><p>{marketplaceReviewValues.description || 'No description provided.'}</p></>}
       </section>
       <div className="marketplace_review_columns">
         <section className="marketplace_review_card">
-           <div className="marketplace_review_card_heading"><span>DELIVERY</span><button type="button" onClick={() => marketplaceStartInlineEdit('delivery')}>✎ Edit</button></div>
-           {marketplaceEditingSection === 'delivery' ? <div className="marketplace_review_inline_fields"><input type="date" value={marketplaceEditDraft.values.requiredBy} onChange={(event) => marketplaceUpdateReviewValue('requiredBy', event.target.value)} /><input type="time" value={marketplaceEditDraft.values.deliveryTime} onChange={(event) => marketplaceUpdateReviewValue('deliveryTime', event.target.value)} /><div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelInlineEdit}>Cancel</button><button type="button" onClick={marketplaceSaveInlineEdit}>Save changes</button></div></div> : <><div className="marketplace_review_row"><span>Required By</span><b>{marketplaceDate}</b></div><div className="marketplace_review_row"><span>Preferred Delivery</span><b>{Marketplace_FormatTime(marketplaceReviewValues.deliveryTime)}</b></div></>}
+            <div className="marketplace_review_card_heading"><span>DELIVERY</span><button type="button" onClick={() => marketplaceStartInlineEdit('delivery')}><Marketplace_EditIcon /> Edit</button></div>
+            {marketplaceEditingSection === 'delivery' ? <div className="marketplace_review_inline_fields"><input type="date" value={marketplaceEditDraft.values.requiredBy} onChange={(event) => marketplaceUpdateReviewValue('requiredBy', event.target.value)} /><input type="time" value={marketplaceEditDraft.values.deliveryTime} onChange={(event) => marketplaceUpdateReviewValue('deliveryTime', event.target.value)} /><div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelInlineEdit}>Cancel</button><button type="button" onClick={marketplaceSaveInlineEdit} disabled={Boolean(marketplacePublishError)}>Save changes</button></div></div> : <><div className="marketplace_review_row"><span>Required By</span><b>{marketplaceDate}</b></div><div className="marketplace_review_row"><span>Preferred Delivery</span><b>{Marketplace_FormatTime(marketplaceReviewValues.deliveryTime)}</b></div></>}
         </section>
         <section className="marketplace_review_card">
-           <div className="marketplace_review_card_heading"><span>DELIVERABLES &amp; REVISIONS</span><button type="button" onClick={() => marketplaceStartInlineEdit('formats')}>✎ Edit</button></div>
-           {marketplaceEditingSection === 'formats' ? <div className="marketplace_review_inline_choices"><label><input type="checkbox" checked={marketplaceEditDraft.formats.doc} onChange={(event) => marketplaceUpdateReviewFormats({ ...marketplaceEditDraft.formats, doc: event.target.checked })} /> DOC</label><label><input type="checkbox" checked={marketplaceEditDraft.formats.pdf} onChange={(event) => marketplaceUpdateReviewFormats({ ...marketplaceEditDraft.formats, pdf: event.target.checked })} /> PDF</label><div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelInlineEdit}>Cancel</button><button type="button" onClick={marketplaceSaveInlineEdit}>Save changes</button></div></div> : <div className="marketplace_review_row"><span>Formats</span><b>{marketplaceFormats}</b></div>}
+            <div className="marketplace_review_card_heading"><span>DELIVERABLES &amp; REVISIONS</span><button type="button" onClick={() => marketplaceStartInlineEdit('formats')}><Marketplace_EditIcon /> Edit</button></div>
+             {marketplaceEditingSection === 'formats' ? <div className="marketplace_review_inline_choices"><label><input type="checkbox" checked={marketplaceEditDraft.formats.doc} onChange={(event) => marketplaceUpdateReviewFormats({ ...marketplaceEditDraft.formats, doc: event.target.checked })} /> DOC</label><label><input type="checkbox" checked={marketplaceEditDraft.formats.pdf} onChange={(event) => marketplaceUpdateReviewFormats({ ...marketplaceEditDraft.formats, pdf: event.target.checked })} /> PDF</label><label className="marketplace_revision_inline_field"><span>Revision allowance</span><div className="marketplace_number_control"><input type="number" min="1" max="2" value={marketplaceEditDraft.values.revisionAttempts} onChange={(event) => marketplaceUpdateReviewValue('revisionAttempts', Math.max(1, Math.min(2, Number(event.target.value) || 1)))} /><button type="button" aria-label="Increase revision allowance" onClick={() => marketplaceUpdateReviewValue('revisionAttempts', Math.min(2, Number(marketplaceEditDraft.values.revisionAttempts) + 1))}>+</button></div></label><div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelInlineEdit}>Cancel</button><button type="button" onClick={marketplaceSaveInlineEdit} disabled={Boolean(marketplacePublishError)}>Save changes</button></div></div> : <><div className="marketplace_review_row"><span>Formats</span><b>{marketplaceFormats}</b></div><div className="marketplace_review_row"><span>Revision allowance</span><b>{marketplaceReviewValues.revisionAttempts || 1} {Number(marketplaceReviewValues.revisionAttempts || 1) === 1 ? 'Revision' : 'Revisions'}</b></div></>}
         </section>
       </div>
       <section className="marketplace_review_card">
-         <div className="marketplace_review_card_heading"><span>ADDITIONAL REQUIREMENTS</span><button type="button" onClick={() => marketplaceStartInlineEdit('notes')}>✎ Edit</button></div>
-         {marketplaceEditingSection === 'notes' ? <div className="marketplace_review_inline_fields"><textarea value={marketplaceEditDraft.values.notes} onChange={(event) => marketplaceUpdateReviewValue('notes', event.target.value)} placeholder="Additional requirements" /><div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelInlineEdit}>Cancel</button><button type="button" onClick={marketplaceSaveInlineEdit}>Save changes</button></div></div> : <p>{marketplaceReviewValues.notes || 'No additional requirements provided.'}</p>}
+          <div className="marketplace_review_card_heading"><span>ADDITIONAL REQUIREMENTS</span><button type="button" onClick={() => marketplaceStartInlineEdit('notes')}><Marketplace_EditIcon /> Edit</button></div>
+          {marketplaceEditingSection === 'notes' ? <div className="marketplace_review_inline_fields"><textarea value={marketplaceEditDraft.values.notes} onChange={(event) => marketplaceUpdateReviewValue('notes', event.target.value)} placeholder="Additional requirements" /><div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelInlineEdit}>Cancel</button><button type="button" onClick={marketplaceSaveInlineEdit} disabled={Boolean(marketplacePublishError)}>Save changes</button></div></div> : <p>{marketplaceReviewValues.notes || 'No additional requirements provided.'}</p>}
       </section>
       <section className="marketplace_review_card marketplace_review_documents">
-         <div className="marketplace_review_card_heading"><span>SUPPORTING DOCUMENTS</span><button type="button" onClick={onEdit}>✎ Edit</button></div>
+          <div className="marketplace_review_card_heading"><span>SUPPORTING DOCUMENTS</span><button type="button" onClick={onEdit}><Marketplace_EditIcon /> Edit</button></div>
         <div className="marketplace_review_file_grid">
           {uploadedFiles.length ? uploadedFiles.map((file, index) => (
             <div key={`${file.name}-${index}`}><b>{file.name.split('.').pop().toUpperCase()}</b><span><strong>{file.name}</strong><small>{Marketplace_FormatFileSize(file.size)}</small></span></div>
@@ -264,8 +406,8 @@ function Marketplace_ReviewRequirement({ formValues, selectedFormats, uploadedFi
       </section>
       <div className="marketplace_review_notice">ⓘ <span>Once published, your requirement will be visible to eligible advocates who can submit their quotes.</span></div>
        <div className="marketplace_review_footer"><span>Step 2 of 5 · You can edit anything before publishing.</span><div><button type="button" onClick={onEdit} disabled={marketplacePublishConfirmation || marketplaceIsPublishing}>Edit</button><button className="marketplace_review_publish_button" type="button" onClick={marketplaceConfirmPublish} disabled={marketplacePublishConfirmation || marketplaceIsPublishing}>{marketplacePublishConfirmation ? 'Published' : marketplaceIsPublishing ? 'Publishing...' : 'Publish Request'}</button></div></div>
-     </div>
-   );
+      </div>
+    );
 }
 
 const Marketplace_DemoPosts = [
@@ -276,44 +418,141 @@ const Marketplace_DemoPosts = [
   { id: 'demo-post-5', title: 'Commercial Lease Agreement', description: 'Prepare a comprehensive commercial lease agreement tailored to your requirements.', payment_completed: true, work_started: true, created_at: '2026-10-24T07:48:00.000Z' },
 ];
 
-function Marketplace_MyPosts({ onBack, onWorkspace }) {
+function Marketplace_MyPosts({ onBack, onWorkspace, onWallet, initialSearch = '' }) {
   const [marketplacePosts, setMarketplacePosts] = useState([]);
   const [marketplacePostsTab, setMarketplacePostsTab] = useState('posts');
   const [marketplacePostFilter, setMarketplacePostFilter] = useState('all');
-  const [marketplacePostSearch, setMarketplacePostSearch] = useState('');
+  const [marketplacePostSearch, setMarketplacePostSearch] = useState(initialSearch);
+  const [marketplaceFromDate, setMarketplaceFromDate] = useState('');
+  const [marketplaceToDate, setMarketplaceToDate] = useState('');
   useEffect(() => {
-    fetch(`${config.apiBaseUrl}/marketplace/requirements/mine`, { headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` } })
+    setMarketplacePostSearch(initialSearch);
+  }, [initialSearch]);
+  useEffect(() => {
+    const tabs = document.querySelectorAll('.marketplace_my_posts_tabs button');
+    ['My Posts', 'My Work'].forEach((label, index) => {
+      const tab = tabs[index];
+      if (!tab) return;
+      tab.setAttribute('aria-label', label);
+      const count = tab.querySelector('b');
+      if (count) tab.firstChild.textContent = `${label} `;
+    });
+   }, []);
+   useEffect(() => {
+     fetch(`${config.apiBaseUrl}/marketplace/requirements/mine`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
       .then(Marketplace_ReadResponse)
       .then((result) => {
         const loadedPosts = Array.isArray(result) ? result : result.value || result.data || [];
         setMarketplacePosts(loadedPosts.length ? loadedPosts : Marketplace_DemoPosts);
       })
       .catch(() => setMarketplacePosts([]));
+    }, []);
+   useEffect(() => {
+    const balance = document.querySelector('.marketplace_my_posts_balance');
+    if (!balance) return undefined;
+    const handleBalanceKeyDown = (event) => { if (event.key === 'Enter' || event.key === ' ') onWallet(); };
+    balance.setAttribute('role', 'button');
+    balance.setAttribute('tabindex', '0');
+    balance.addEventListener('click', onWallet);
+    balance.addEventListener('keydown', handleBalanceKeyDown);
+    return () => { balance.removeEventListener('click', onWallet); balance.removeEventListener('keydown', handleBalanceKeyDown); };
+  }, [onWallet]);
+  useEffect(() => {
+    const focusSearch = (event) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        document.querySelector('.marketplace_my_posts_search input')?.focus();
+      }
+    };
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
   }, []);
+  useEffect(() => {
+    const dateInputs = document.querySelectorAll('.marketplace_my_posts_filters input[type="date"]');
+    const fromInput = dateInputs[0];
+    const toInput = dateInputs[1];
+    if (!fromInput || !toInput) return undefined;
+    fromInput.value = marketplaceFromDate;
+    toInput.value = marketplaceToDate;
+    toInput.min = marketplaceFromDate;
+    const handleFromChange = (event) => {
+      const nextDate = event.target.value;
+      setMarketplaceFromDate(nextDate);
+      if (marketplaceToDate && marketplaceToDate < nextDate) setMarketplaceToDate('');
+    };
+    const handleToChange = (event) => setMarketplaceToDate(event.target.value);
+    fromInput.addEventListener('change', handleFromChange);
+    toInput.addEventListener('change', handleToChange);
+    return () => {
+      fromInput.removeEventListener('change', handleFromChange);
+      toInput.removeEventListener('change', handleToChange);
+    };
+  }, [marketplaceFromDate, marketplaceToDate]);
   const posts = marketplacePosts.map((post) => {
-    const isWork = Boolean(post.payment_completed && post.work_started);
-    const displayStatus = post.status === 'completed' ? 'Draft completed' : post.status === 'revision_requested' ? 'Revision requested' : isWork ? 'Draft in progress' : 'Requirement posted';
+     const isWork = Boolean(post.is_work || (post.payment_completed && post.work_started));
+     const displayStatus = post.status === 'completed' || post.status === 'draft_in_review' || post.status === 'revision_submitted' || Number(post.draft_count) > 0 ? 'Draft completed' : post.status === 'revision_requested' ? 'Revision requested' : isWork ? 'Draft in progress' : 'Requirement posted';
     return { ...post, isWork, displayStatus };
   });
-  const searchedPosts = posts.filter((post) => `${post.title} ${post.description || ''}`.toLowerCase().includes(marketplacePostSearch.toLowerCase()));
-  const visiblePosts = searchedPosts.filter((post) => marketplacePostsTab === 'work' ? post.isWork : marketplacePostFilter === 'completed' ? post.displayStatus === 'Draft completed' : marketplacePostFilter === 'revision' ? post.displayStatus === 'Revision requested' : true);
+  const searchedPosts = posts.filter((post) => `${post.title} ${post.description || ''} ${post.displayStatus}`.toLowerCase().includes(marketplacePostSearch.trim().toLowerCase()));
+  const visiblePosts = searchedPosts.filter((post) => {
+    const postDate = new Date(post.created_at);
+    const postDateKey = Number.isNaN(postDate.getTime()) ? '' : [postDate.getFullYear(), String(postDate.getMonth() + 1).padStart(2, '0'), String(postDate.getDate()).padStart(2, '0')].join('-');
+    const matchesDate = (!marketplaceFromDate || postDateKey >= marketplaceFromDate) && (!marketplaceToDate || postDateKey <= marketplaceToDate);
+    const matchesStatus = marketplacePostsTab === 'work' ? post.isWork : marketplacePostFilter === 'completed' ? post.displayStatus === 'Draft completed' : marketplacePostFilter === 'revision' ? post.displayStatus === 'Revision requested' : true;
+    return matchesDate && matchesStatus;
+  });
   const completedCount = posts.filter((post) => post.displayStatus === 'Draft completed').length;
   const revisionCount = posts.filter((post) => post.displayStatus === 'Revision requested').length;
   return <div className="marketplace_my_posts"><button className="marketplace_payment_back" type="button" onClick={onBack}>← Back to Marketplace</button><div className="marketplace_my_posts_heading"><div><h1>My Posts</h1><p>Track the drafting requests you’ve posted to the Legal Marketplace.</p></div><div className="marketplace_my_posts_actions"><label className="marketplace_my_posts_search"><span>⌕</span><input value={marketplacePostSearch} onChange={(event) => setMarketplacePostSearch(event.target.value)} placeholder="Search posts..." /><kbd>⌘K</kbd></label><div className="marketplace_my_posts_balance">▣ <strong>₹12,500.00</strong></div><button type="button" onClick={() => onWorkspace()}>+ &nbsp; Post a requirement</button></div></div><div className="marketplace_my_posts_stats"><div><span>▣</span><small>Total posts</small><strong>{posts.length}</strong></div><div><span>✓</span><small>Draft completed</small><strong>{completedCount}</strong></div><div><span>◴</span><small>Revision requested</small><strong>{revisionCount}</strong></div></div><div className="marketplace_my_posts_filterbar"><div className="marketplace_my_posts_tabs"><button className={marketplacePostsTab === 'posts' ? 'active' : ''} type="button" onClick={() => setMarketplacePostsTab('posts')}>Posts <b>{posts.length}</b></button><button className={marketplacePostsTab === 'work' ? 'active' : ''} type="button" onClick={() => setMarketplacePostsTab('work')}>Work <b>{posts.filter((post) => post.isWork).length}</b></button></div><div className="marketplace_my_posts_filters"><span>Published</span><label>From <input type="date" /></label><span>→</span><label>To <input type="date" /></label></div></div>{marketplacePostsTab === 'posts' && <div className="marketplace_my_posts_subfilters"><button className={marketplacePostFilter === 'all' ? 'active' : ''} type="button" onClick={() => setMarketplacePostFilter('all')}>All posts <b>{posts.length}</b></button><button className={marketplacePostFilter === 'completed' ? 'active' : ''} type="button" onClick={() => setMarketplacePostFilter('completed')}>Completed <b>{completedCount}</b></button><button className={marketplacePostFilter === 'revision' ? 'active' : ''} type="button" onClick={() => setMarketplacePostFilter('revision')}>Needs revision <b>{revisionCount}</b></button></div>}<div className="marketplace_my_posts_table_head"><span>REQUIREMENT</span><span>DOCUMENT</span><span>PUBLISHED</span><span>STATUS</span><span>ACTION</span></div><div className="marketplace_my_posts_list">{visiblePosts.length ? visiblePosts.map((post) => <article key={post.id}><div className="marketplace_post_requirement"><small>REQUIREMENT</small><h2>{post.title}</h2><p>{post.description || 'No description provided.'}</p></div><div className="marketplace_post_document"><b>▧</b><span>{post.title}<small>PDF</small></span></div><div className="marketplace_post_date"><strong>{new Date(post.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</strong><small>{new Date(post.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div><mark className={post.displayStatus === 'Draft completed' ? 'completed' : post.displayStatus === 'Revision requested' ? 'revision' : 'progress'}><i />{post.displayStatus}</mark><button type="button" onClick={() => onWorkspace(post)}>View status ↗</button></article>) : <div className="marketplace_quotes_empty"><strong>{marketplacePostsTab === 'work' ? 'No active work yet' : 'No posts found'}</strong><p>{marketplacePostsTab === 'work' ? 'Work appears after payment is completed and the advocate starts working.' : 'Publish a draft request to see it here.'}</p></div>}</div><small className="marketplace_my_posts_count">Showing {visiblePosts.length} of {posts.length} posts</small></div>;
 }
 
-function Marketplace_PostDetails({ post, onBack }) {
+function Marketplace_Wallet({ onBack }) {
+  const [marketplaceWallet, setMarketplaceWallet] = useState({ credit_balance: 0, withdrawn_total: 0, withdrawals: [] });
+  const [marketplaceWalletError, setMarketplaceWalletError] = useState('');
+  useEffect(() => {
+    fetch(`${config.apiBaseUrl}/marketplace/wallet`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
+      .then(async (response) => {
+        const result = await Marketplace_ReadResponse(response);
+        if (!response.ok) throw new Error(result.message || 'Unable to load wallet history.');
+        setMarketplaceWallet(result);
+      })
+      .catch((error) => setMarketplaceWalletError(error.message));
+  }, []);
+  const marketplaceFormatMoney = (amount) => `₹${Number(amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const marketplaceFormatDate = (value) => {
+    const date = new Date(value);
+    return { date: date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }), time: date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) };
+  };
+  return <div className="marketplace_wallet_page">
+    <button className="marketplace_payment_back" type="button" onClick={onBack}>← Back to My Posts</button>
+    <h1>Wallet</h1>
+    <p className="marketplace_wallet_subtitle">Your wallet credit and the withdrawals you've made.</p>
+    {marketplaceWalletError && <div className="marketplace_upload_error" role="alert">{marketplaceWalletError}</div>}
+    <div className="marketplace_wallet_summary"><article><span>Credit balance</span><strong>{marketplaceFormatMoney(marketplaceWallet.credit_balance)}</strong><small>Available marketplace credit</small></article><article><span>Withdrawn amount</span><strong>{marketplaceFormatMoney(marketplaceWallet.withdrawn_total)}</strong><small>Total across completed withdrawals</small></article></div>
+    <h2>Withdrawal history</h2>
+    <div className="marketplace_wallet_table"><div className="marketplace_wallet_table_head"><span>REFERENCE</span><span>AMOUNT</span><span>DATE</span><span>STATUS</span></div>{marketplaceWallet.withdrawals.length ? marketplaceWallet.withdrawals.map((withdrawal) => { const formattedDate = marketplaceFormatDate(withdrawal.date); return <div className="marketplace_wallet_row" key={withdrawal.reference}><div><b>{withdrawal.reference}</b><small>{withdrawal.method}</small></div><strong>{marketplaceFormatMoney(withdrawal.amount)}</strong><div><b>{formattedDate.date}</b><small>{formattedDate.time}</small></div><span className={`marketplace_wallet_status marketplace_wallet_status_${withdrawal.status.toLowerCase()}`}>{withdrawal.status}</span></div>; }) : <div className="marketplace_wallet_empty">No withdrawal history is available yet.</div>}</div>
+  </div>;
+}
+
+function Marketplace_PostDetails({ post, onBack, onViewRevision, onTrack, remainingRevisions = 0 }) {
   const [marketplaceDetailsTab, setMarketplaceDetailsTab] = useState('comments');
   const [marketplaceComment, setMarketplaceComment] = useState('');
-  const [marketplaceComments, setMarketplaceComments] = useState([
-    { id: 'demo-comment', text: 'Hai ,I want to change the second sentence in the draft', status: 'seen', time: 'Sent' },
-  ]);
+  const [marketplacePreviewDocument, setMarketplacePreviewDocument] = useState(null);
+  const [marketplaceComments, setMarketplaceComments] = useState(() => Marketplace_ReadLocalMessages(post.id));
+  const marketplaceDocuments = (post.files || post.fileMetadata || []).map((file) => typeof file === 'string' ? { name: file } : file);
+  const hasSubmittedDraft = Boolean(Number(post.draft_count) > 0 || post.drafts?.length || ['draft_in_review', 'revision_submitted', 'full_draft_completed', 'completed'].includes(post.status));
+  const marketplaceOpenDocumentPreview = () => setMarketplacePreviewDocument(marketplaceDocuments[0] || { name: `${post.title || 'Legal Draft'}.pdf` });
 
   useEffect(() => {
     if (!Number.isInteger(Number(post.id))) return;
-    fetch(`${config.apiBaseUrl}/marketplace/requirements/${post.id}/messages`, { headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` } })
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${post.id}/messages`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
       .then(Marketplace_ReadResponse)
-      .then((result) => setMarketplaceComments(Array.isArray(result) ? result.map((item) => ({ ...item, text: item.message, time: item.status === 'seen' ? 'Seen' : 'Waiting' })) : []))
+      .then((result) => {
+        const serverMessages = Array.isArray(result) ? result.map((item) => ({ ...item, text: item.message, time: item.status === 'seen' ? 'Seen' : 'Waiting' })) : [];
+        const localMessages = Marketplace_ReadLocalMessages(post.id);
+        const mergedMessages = [...serverMessages, ...localMessages].filter((item, index, all) => all.findIndex((candidate) => String(candidate.id) === String(item.id)) === index);
+        setMarketplaceComments(mergedMessages);
+      })
       .catch(() => {});
   }, [post.id]);
 
@@ -321,16 +560,22 @@ function Marketplace_PostDetails({ post, onBack }) {
     const text = marketplaceComment.trim();
     if (!text) return;
     const optimisticId = `pending-${Date.now()}`;
-    setMarketplaceComments((current) => [...current, { id: optimisticId, text, status: 'sent', time: 'Sent' }]);
+    const localMessage = { id: optimisticId, text, message: text, status: 'sent', time: 'Sent', created_at: new Date().toISOString() };
+    setMarketplaceComments((current) => [...current, localMessage]);
+    const isDemoPost = !Number.isInteger(Number(post.id));
+    if (isDemoPost) Marketplace_SaveLocalMessage(post.id, localMessage);
     setMarketplaceComment('');
     if (!Number.isInteger(Number(post.id))) return;
     fetch(`${config.apiBaseUrl}/marketplace/requirements/${post.id}/messages`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
       body: JSON.stringify({ message: text }),
     }).then(Marketplace_ReadResponse).then((result) => {
-      if (result?.id) setMarketplaceComments((current) => current.map((item) => item.id === optimisticId ? { ...result, text: result.message, time: 'Waiting' } : item));
-    }).catch(() => setMarketplaceComments((current) => current.filter((item) => item.id !== optimisticId)));
+      if (result?.id) {
+        const savedMessage = { ...result, text: result.message, time: 'Waiting' };
+        setMarketplaceComments((current) => current.map((item) => item.id === optimisticId ? savedMessage : item));
+      }
+    }).catch(() => { if (!isDemoPost) setMarketplaceComments((current) => current.filter((item) => item.id !== optimisticId)); });
   };
 
   return <div className="marketplace_post_details">
@@ -338,26 +583,232 @@ function Marketplace_PostDetails({ post, onBack }) {
     <main className="marketplace_post_details_content">
       <h1>{post.title}</h1>
       <p>{post.description || 'Prepare a comprehensive legal draft tailored to your requirements.'}</p>
-      <button className="marketplace_post_preview" type="button">Preview</button>
-      <div className="marketplace_post_details_tabs" role="tablist">
-        <button className={marketplaceDetailsTab === 'comments' ? 'active' : ''} type="button" role="tab" onClick={() => setMarketplaceDetailsTab('comments')}>Comments</button>
-        <button className={marketplaceDetailsTab === 'revisions' ? 'active' : ''} type="button" role="tab" onClick={() => setMarketplaceDetailsTab('revisions')}>Revisions (1)</button>
-      </div>
-      {marketplaceDetailsTab === 'comments' ? <>
+      <button className="marketplace_post_preview" type="button" onClick={marketplaceOpenDocumentPreview}>Preview</button>
+       <Marketplace_Tabs className="marketplace_post_details_tabs" active={marketplaceDetailsTab} onChange={setMarketplaceDetailsTab} items={[{ value: 'comments', label: 'Comments' }, { value: 'revisions', label: `Revisions (${remainingRevisions})` }]} />
+       {marketplaceDetailsTab === 'comments' ? <>
         <div className="marketplace_post_comments">{marketplaceComments.map((comment) => <div className="marketplace_post_comment" key={comment.id}><span>{comment.text}</span><small className={`marketplace_post_comment_status marketplace_post_comment_status_${comment.status || 'waiting'}`}><b>{comment.status === 'seen' ? '✓✓' : comment.status === 'sent' ? '✓' : '…'}</b>{comment.status === 'seen' ? 'Seen' : comment.status === 'sent' ? 'Sent' : 'Waiting'}</small></div>)}</div>
         <div className="marketplace_post_comment_form"><textarea value={marketplaceComment} onChange={(event) => setMarketplaceComment(event.target.value)} placeholder="Add a Comment.." aria-label="Add a comment" /><button type="button" onClick={marketplaceSendComment}>Send</button></div>
-      </> : <div className="marketplace_post_revisions"><p>Your draft is currently under review. Your first<br />revision has been completed.</p><div><button type="button">View Revision</button><button type="button">Track Your Draft</button></div></div>}
-    </main>
+       </> : <div className="marketplace_post_revisions"><p>{hasSubmittedDraft ? <>Your draft is currently under review. Your first<br />revision has been completed.</> : 'No draft has been submitted yet.'}</p><div><button type="button" onClick={onViewRevision} disabled={!hasSubmittedDraft}>View Revision</button><button type="button" onClick={onTrack}>Track Your Draft</button></div></div>}
+     </main>
+     {marketplacePreviewDocument && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplacePreviewDocument(null)}><div className="marketplace_preview_modal marketplace_document_preview" role="dialog" aria-modal="true" aria-labelledby="marketplace_post_document_preview_title" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={() => setMarketplacePreviewDocument(null)}>×</button><h2 id="marketplace_post_document_preview_title">{marketplacePreviewDocument.name || 'Document preview'}</h2>{(marketplacePreviewDocument.url || marketplacePreviewDocument.dataUrl) ? <iframe title={marketplacePreviewDocument.name || 'Document preview'} src={marketplacePreviewDocument.url || marketplacePreviewDocument.dataUrl} /> : <div className="marketplace_document_preview_fallback"><p>Preview is ready for this document, but the document content is not available in the current session.</p><strong>{marketplacePreviewDocument.name || 'Uploaded document'}</strong></div>}</div></div>}
+   </div>;
+}
+
+function Marketplace_DraftInReview({ post, onBack, onCompleteDraft, onRequestRevision, remainingRevisions = 2, initialTab = 'preview' }) {
+  const files = (post.files || post.fileMetadata || []).map((file) => typeof file === 'string' ? { name: file } : file);
+  const [marketplaceReviewDrafts, setMarketplaceReviewDrafts] = useState(() => Marketplace_MergeDrafts(post.drafts || [], Marketplace_ReadLocalDrafts(post.id)));
+  const completedDraft = marketplaceReviewDrafts.slice(-1)[0] || null;
+  const [marketplaceReviewTab, setMarketplaceReviewTab] = useState('preview');
+  const [marketplaceDocumentPreview, setMarketplaceDocumentPreview] = useState(null);
+  useEffect(() => {
+    if (!Number.isInteger(Number(post.id))) return undefined;
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${post.id}/drafts`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
+      .then(Marketplace_ReadResponse)
+      .then((result) => setMarketplaceReviewDrafts(Marketplace_MergeDrafts(Array.isArray(result) ? result : [], Marketplace_ReadLocalDrafts(post.id))))
+      .catch(() => {});
+    return undefined;
+  }, [post.id]);
+  const marketplaceOpenDocumentPreview = (file) => {
+    const documentFile = typeof file === 'string' ? { name: file } : file;
+    const source = documentFile.dataUrl || documentFile.file_data || documentFile.url;
+    setMarketplaceDocumentPreview({ ...documentFile, dataUrl: Marketplace_IsDocumentPreviewSource(source, documentFile.name) ? source : '' });
+  };
+   const completedDraftSource = completedDraft?.dataUrl || completedDraft?.file_data || completedDraft?.url || '';
+   const completedDraftName = completedDraft?.file_name || completedDraft?.name || 'Completed advocate draft';
+  return <div className="marketplace_draft_review_page">
+    <button className="marketplace_payment_back" type="button" onClick={onBack}>← Back</button>
+    <div className="marketplace_draft_review_layout">
+      <main>
+        <h1>Draft In Review</h1>
+        <small className="marketplace_draft_review_meta">◷ Under Review · 2 days ago</small>
+         <p className="marketplace_draft_review_intro">Your advocate has completed and submitted this draft. Review the preview below, inspect the uploaded document, and accept it or request a revision.</p><div className="marketplace_draft_completed_notice" role="status"><strong>Advocate completed draft</strong><span>The completed draft is ready for your review.</span></div>
+        <Marketplace_Tabs className="marketplace_draft_review_tabs" active={marketplaceReviewTab} onChange={setMarketplaceReviewTab} items={[{ value: 'preview', label: '▧ Draft Preview' }, { value: 'documents', label: '↗ Uploaded Documents' }]} />
+           {marketplaceReviewTab === 'preview' ? <section className="marketplace_draft_preview_card"><h2>{completedDraftSource ? 'Advocate Completed Draft' : 'Preview Sample'}</h2>{completedDraftSource ? <article className="marketplace_submitted_draft_preview">{Marketplace_IsDocumentPreviewSource(completedDraftSource, completedDraftName) ? <iframe title={completedDraftName} src={completedDraftSource} /> : <><p>{completedDraftName} was completed by the advocate.</p><a href={completedDraftSource} download={completedDraftName}>Download completed draft</a></>}</article> : <article><h3>IN THE HON’BLE HIGH COURT OF MADRAS</h3><h4>BAIL APPLICATION</h4><p>Crl. M.P. No. ____ of 2026<br />In the matter of:<br />Mr. A. Kumar<br />... Petitioner / Accused<br />Versus<br />The State represented by the Inspector of Police, Chennai<br />... Respondent / Prosecution<br /><b>BAIL APPLICATION</b><br />The Petitioner respectfully submits as follows:<br />1. The Petitioner is the accused in Crime No. ____ of 2026, registered at the ______ Police Station, for the alleged offences under Sections ______ of the applicable law.<br />2. The Petitioner submits that he is innocent and has been falsely implic...</p><small>(This is a sample preview. Full Draft will be available after completion)</small></article>}</section> : <section className="marketplace_uploaded_documents marketplace_uploaded_documents_tab"><h2>Uploaded Documents</h2>{(marketplaceReviewDrafts.length ? marketplaceReviewDrafts : files).map((file, index) => <div key={`${typeof file === 'string' ? file : file.file_name || file.name}-${index}`}><b>PDF</b><span><strong>{typeof file === 'string' ? file : file.file_name || file.name}</strong><small>{file.size ? `${Math.round(file.size / 1024)} KB` : 'Uploaded'} · Uploaded</small></span><button type="button" onClick={() => marketplaceOpenDocumentPreview(typeof file === 'string' ? file : file)}>Preview</button></div>)}</section>}
+          <div className="marketplace_draft_review_actions"><button className="marketplace_draft_complete_button" type="button" onClick={onCompleteDraft}>Complete Full Draft</button><button className="marketplace_draft_revision_button" type="button" onClick={onRequestRevision} disabled={remainingRevisions <= 0}>Ask Revision ({remainingRevisions})</button></div>
+      </main>
+      <aside className="marketplace_draft_request_card"><h2>▣ &nbsp; Draft Request Details</h2><small>Commercial &amp; Corporate Law</small><div><span>Case Title<b>{post.title || 'Bail Application'}</b></span><span>Requester<b>Rohan</b></span><span>Document Type<b>Legal Draft</b></span><span>Posted On<b>12 May 2026</b></span><span>Estimated Delivery<b>2 Days</b></span></div></aside>
+    </div>
+     {marketplaceDocumentPreview && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplaceDocumentPreview(null)}><div className="marketplace_preview_modal marketplace_document_preview" role="dialog" aria-modal="true" aria-labelledby="marketplace_review_document_title" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={() => setMarketplaceDocumentPreview(null)}>×</button><h2 id="marketplace_review_document_title">{marketplaceDocumentPreview.name || 'Document preview'}</h2>{(marketplaceDocumentPreview.url || marketplaceDocumentPreview.dataUrl) ? <iframe title={marketplaceDocumentPreview.name || 'Document preview'} src={marketplaceDocumentPreview.url || marketplaceDocumentPreview.dataUrl} /> : <div className="marketplace_document_preview_fallback"><p>Preview is ready for this document, but its file content is not available in the current session.</p><strong>{marketplaceDocumentPreview.name || 'Uploaded document'}</strong></div>}</div></div>}
   </div>;
 }
 
-function Marketplace_ConfirmPay({ quote, requestTitle, onBack, onPayment }) {
+function Marketplace_FinalDraft({ post, onBack, onAsk, onPreview, onDownload }) {
+  const [marketplaceCompletedDraft, setMarketplaceCompletedDraft] = useState(() => (post.drafts || []).slice(-1)[0] || null);
+  const [marketplaceRefundOpen, setMarketplaceRefundOpen] = useState(false);
+  const [marketplaceRefundReason, setMarketplaceRefundReason] = useState('');
+  const [marketplaceRefundComments, setMarketplaceRefundComments] = useState('');
+  const [marketplaceRefundConfirmed, setMarketplaceRefundConfirmed] = useState(false);
+  const [marketplaceRefundSubmitted, setMarketplaceRefundSubmitted] = useState(false);
+  const [marketplaceRatingOpen, setMarketplaceRatingOpen] = useState(false);
+  const [marketplaceRating, setMarketplaceRating] = useState(0);
+  const [marketplaceRatingComment, setMarketplaceRatingComment] = useState('');
+  useEffect(() => {
+    if (!Number.isInteger(Number(post.id))) return undefined;
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${post.id}/drafts`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
+      .then(Marketplace_ReadResponse)
+      .then((result) => {
+        const drafts = Array.isArray(result) ? result : [];
+        if (drafts.length) setMarketplaceCompletedDraft(drafts[drafts.length - 1]);
+      })
+      .catch(() => {});
+    return undefined;
+  }, [post.id]);
+  const marketplaceDownloadCompletedDraft = () => {
+    const draft = marketplaceCompletedDraft || {};
+    const fileData = draft.file_data || draft.dataUrl || draft.url;
+    const fileName = draft.file_name || draft.name || `${post.title || 'Completed_Legal_Draft'}.pdf`;
+    if (fileData) {
+      const link = document.createElement('a');
+      link.href = fileData;
+      link.download = fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      return;
+    }
+    const safeTitle = (post.title || 'Completed Legal Draft').replace(/[<>:"/\\|?*]+/g, '').trim() || 'Completed Legal Draft';
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${safeTitle}</title></head><body><h1>${safeTitle}</h1><p>Completed draft submitted by the advocate.</p><p>This download contains the completed draft record. Open the Uploaded Documents tab for the original file when available.</p></body></html>`;
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+    link.download = `${safeTitle}.html`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(link.href);
+  };
+  const marketplaceDownloadAndRate = () => {
+    (onDownload || marketplaceDownloadCompletedDraft)();
+    setMarketplaceRatingOpen(true);
+  };
+  const marketplacePreviewCompletedDraft = () => {
+    const draft = marketplaceCompletedDraft || {};
+    const fileData = draft.file_data || draft.dataUrl || draft.url;
+    if (fileData) {
+      window.open(fileData, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    window.alert('Preview is unavailable because the completed document content is not stored in this session.');
+  };
+  useEffect(() => {
+    if (!marketplaceRefundOpen || marketplaceRefundSubmitted) return undefined;
+    const handleRefundSubmit = async (event) => {
+      const submitButton = event.target.closest('.marketplace_refund_submit');
+      if (!submitButton || submitButton.disabled) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation();
+      try {
+        const response = await fetch(`${config.apiBaseUrl}/marketplace/requirements/${post.id || 'demo-final-draft'}/refund`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
+          body: JSON.stringify({ reason: marketplaceRefundReason, comments: marketplaceRefundComments }),
+        });
+        const result = await Marketplace_ReadResponse(response);
+        if (!response.ok) throw new Error(result.message || 'Unable to create the refund request.');
+        setMarketplaceRefundSubmitted(true);
+        localStorage.setItem(`marketplaceRefundRequested:${post.id || 'demo-final-draft'}`, 'true');
+        const note = document.querySelector('.marketplace_refund_modal > small');
+        if (note) note.textContent = 'Refund request created successfully. Admin and advocate have been notified.';
+            } catch (error) {
+              setMarketplaceRefundSubmitted(false);
+              const note = document.querySelector('.marketplace_refund_modal > small');
+              if (note) note.textContent = error.message || 'Unable to create the refund request.';
+            }
+    };
+    document.addEventListener('click', handleRefundSubmit, true);
+    return () => document.removeEventListener('click', handleRefundSubmit, true);
+  }, [marketplaceRefundOpen, marketplaceRefundSubmitted, marketplaceRefundReason, marketplaceRefundComments, post.id]);
+   useLayoutEffect(() => {
+     const actionButtons = document.querySelectorAll('.marketplace_final_draft_file button');
+     if (actionButtons[0]) actionButtons[0].onclick = onPreview || marketplacePreviewCompletedDraft;
+     if (actionButtons[1]) actionButtons[1].onclick = marketplaceDownloadAndRate;
+    return () => actionButtons.forEach((button) => { button.onclick = null; });
+    // The DOM bridge is intentionally refreshed when the loaded draft changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+     }, [onPreview, marketplaceDownloadAndRate, marketplaceCompletedDraft, post.title]);
+  if (marketplaceRatingOpen) return <div className="marketplace_rating_overlay"><div className="marketplace_rating_modal" role="dialog" aria-modal="true" aria-labelledby="marketplace_rating_title"><header className="marketplace_rating_header"><span>★</span><strong>Rate your Consultation</strong><button type="button" aria-label="Close rating" onClick={() => setMarketplaceRatingOpen(false)}>×</button></header><div className="marketplace_rating_completion"><div className="marketplace_rating_document_icon" aria-hidden="true">▤</div><strong>Draft Successfully Completed !</strong><b>Adv.Ramesh Kumar</b><small>Senior Advocate</small></div><div className="marketplace_rating_card"><strong>Rate your experience with<br />Adv.Ramesh Kumar</strong><div className="marketplace_rating_stars" role="group" aria-label="Advocate rating">{[1, 2, 3, 4, 5].map((value) => <button key={value} type="button" className={value <= marketplaceRating ? 'active' : ''} aria-label={`${value} star${value === 1 ? '' : 's'}`} onClick={() => setMarketplaceRating(value)}>★</button>)}</div></div><label className="marketplace_rating_label"><span>Share feedback</span><textarea value={marketplaceRatingComment} onChange={(event) => setMarketplaceRatingComment(event.target.value)} placeholder="Tell us about your experience (optional)" /></label><button className="marketplace_rating_submit" type="button" disabled={!marketplaceRating} onClick={() => setMarketplaceRatingOpen(false)}>SUBMIT</button></div></div>;
+  return <div className="marketplace_final_draft_page"><button className="marketplace_payment_back" type="button" onClick={onBack}>← Back</button><h1>Final Draft</h1><p>Your Draft is ready. Review the document and download it when satisfied.</p><section className="marketplace_final_draft_summary"><strong>⚖</strong><div><h2>{post.title || 'Bail Application Draft'}</h2><small>Criminal Miscellaneous Application (DC)</small></div><span><b>Required By</b><small>3 Jul 2026</small></span><span><b>Revision</b><small>2</small></span></section><section className="marketplace_final_draft_file"><strong>▣</strong><div><h2>{post.title || 'Bail_Application_Draft'}</h2><small>PDF · 245 KB</small></div><button type="button">Preview</button><button type="button">↧ Download</button></section><div className="marketplace_final_draft_preview">PDF PREVIEW</div><div className="marketplace_final_draft_actions"><button type="button" onClick={() => setMarketplaceRefundOpen(true)}>↩ Request Refund</button><button type="button" onClick={onAsk}>⚖ Ask JuristBot</button></div>{marketplaceRefundOpen && <div className="marketplace_preview_backdrop" role="presentation"><div className="marketplace_refund_modal" role="dialog" aria-modal="true" aria-labelledby="marketplace_final_refund_title"><button className="marketplace_preview_close" type="button" onClick={() => setMarketplaceRefundOpen(false)}>×</button><h2 id="marketplace_final_refund_title">▣ &nbsp; Request Refund</h2><p>Your draft has reached the revision limit.</p><h3>Refund eligibility</h3><div className="marketplace_refund_requirement"><span>Requirement<strong>{post.title || 'Bail Application Draft'}</strong><small>Revision limit reached · Refund eligible</small></span><b>✓ Eligible</b></div><label>Reason for refund<select value={marketplaceRefundReason} onChange={(event) => setMarketplaceRefundReason(event.target.value)}><option value="">Select a reason</option><option>Not satisfied with the draft</option><option>Requested changes not addressed</option><option>Other</option></select></label><label>Additional comments (optional)<textarea value={marketplaceRefundComments} onChange={(event) => setMarketplaceRefundComments(event.target.value)} placeholder="Tell us why you are requesting a refund..." /></label><label className="marketplace_refund_check"><input type="checkbox" checked={marketplaceRefundConfirmed} onChange={(event) => setMarketplaceRefundConfirmed(event.target.checked)} /> I confirm that I have used both revisions and am not satisfied with the draft.</label><button className="marketplace_refund_submit" type="button" disabled={!marketplaceRefundReason || !marketplaceRefundConfirmed} onClick={() => setMarketplaceRefundSubmitted(true)}>{marketplaceRefundSubmitted ? 'Refund Request Submitted' : 'Submit Refund Request'}</button><small>Your request will be reviewed according to the marketplace refund policy.</small></div></div>}</div>;
+}
+
+function Marketplace_TrackOrder({ post, onBack }) {
+  const [marketplaceTrackRequirement, setMarketplaceTrackRequirement] = useState(post);
+  const [marketplaceTrackDrafts, setMarketplaceTrackDrafts] = useState([]);
+  const [marketplaceLocalRefundRequested] = useState(() => localStorage.getItem(`marketplaceRefundRequested:${post.id || 'demo-final-draft'}`) === 'true');
+  useEffect(() => {
+    if (!Number.isInteger(Number(post.id))) return;
+    const headers = { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` };
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${post.id}`, { headers }).then(Marketplace_ReadResponse).then((result) => setMarketplaceTrackRequirement(result?.value || result?.data || result)).catch(() => {});
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${post.id}/drafts`, { headers }).then(Marketplace_ReadResponse).then((result) => setMarketplaceTrackDrafts(Array.isArray(result) ? result : [])).catch(() => {});
+  }, [post.id]);
+   const requirement = marketplaceTrackRequirement || post;
+   const paymentCompleted = Boolean(requirement.payment_completed);
+   const draftUploaded = marketplaceTrackDrafts.length > 0 || ['draft_in_review', 'revision_requested', 'revision_submitted', 'completed'].includes(requirement.status);
+   const refundRequested = requirement.status === 'refund_requested' || requirement.refund_status === 'requested' || marketplaceLocalRefundRequested;
+   const finalDraftDelivered = requirement.status === 'completed' || refundRequested;
+  const formatDate = (value) => value ? new Date(value).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not available';
+  const milestones = [
+    ['Request Published', formatDate(requirement.created_at), 'done'],
+    ['Quote Accepted', paymentCompleted ? 'Accepted' : 'Awaiting acceptance', paymentCompleted ? 'done' : 'current'],
+    ['Payment Completed', paymentCompleted ? 'Payment held successfully' : 'Awaiting payment', paymentCompleted ? 'done' : ''],
+    ['Draft Preparation', draftUploaded ? 'Draft uploaded' : `In progress · required by ${formatDate(requirement.required_by)}`, draftUploaded ? 'done' : paymentCompleted ? 'current' : ''],
+     ['Draft Under Review', draftUploaded ? `${marketplaceTrackDrafts.length} revision${marketplaceTrackDrafts.length === 1 ? '' : 's'} submitted` : 'Awaiting first draft', draftUploaded && !finalDraftDelivered ? 'current' : finalDraftDelivered ? 'done' : ''],
+     ['Final Draft Delivered', finalDraftDelivered ? 'Completed' : 'Awaiting approval', finalDraftDelivered ? 'done' : ''],
+     ['Refund Requested', refundRequested ? 'Under review' : 'Not requested', refundRequested ? 'current' : ''],
+   ];
+  const completedMilestones = milestones.filter(([, , status]) => status === 'done').length;
+  return <div className="marketplace_track_order_page"><button className="marketplace_payment_back" type="button" onClick={onBack}>← My Assignments</button><h1>Track Your Order</h1><p>Follow every milestone of your drafting request.</p><div className="marketplace_track_summary"><span><small>ORDER ID</small><b>{requirement.order_id || post.order_id || `Requirement ${requirement.id || 'Not available'}`}</b></span><span><small>REQUEST</small><b>{requirement.title || 'Legal Draft'}</b></span><span><small>ADVOCATE</small><b>{requirement.advocate_name || post.advocate_name || 'Assigned advocate'}</b></span><span><small>AMOUNT</small><b>{requirement.amount ? `₹${requirement.amount}` : 'Payment held'}</b></span></div><section className="marketplace_track_progress"><h2>Order Progress <small>{Math.round((completedMilestones / milestones.length) * 100)}% complete · {completedMilestones} of {milestones.length} milestones</small></h2><div className="marketplace_track_bar"><span style={{ width: `${(completedMilestones / milestones.length) * 100}%` }} /></div><ol>{milestones.map(([title, detail, status]) => <li className={status === 'current' ? 'current' : status ? 'done' : ''} key={title}><i>{status === 'done' ? '✓' : status === 'current' ? '◦' : ''}</i><div><b>{title}</b>{detail && <small>{detail}</small>}</div></li>)}</ol></section></div>;
+}
+
+// eslint-disable-next-line no-unused-vars
+function Marketplace_ConfirmPayLegacy({ quote, requestTitle, onBack, onPayment }) {
   const amount = quote.fee || '₹3,000';
   return <div className="marketplace_payment_page"><button className="marketplace_payment_back" type="button" onClick={onBack}>← Back to Quotes</button><h1>Confirm &amp; Pay</h1><p>Review the accepted quote and complete payment to assign your request.</p><div className="marketplace_payment_columns"><section><small>ADVOCATE DETAILS</small><h2><strong>{quote.initials}</strong>{quote.name}</h2><p><span>Practice</span><b>Commercial &amp; Corporate Law</b></p><p><span>Experience</span><b>{quote.experience}</b></p><p><span>Rating</span><b>4.9 ★</b></p><p><span>Delivery</span><b>3 Business Days</b></p><p><span>Revisions</span><b>2 Included</b></p></section><section><small>DRAFT DETAILS</small><p><span>Request</span><b>{quote.requirement?.title || requestTitle || 'Commercial Lease Agreement'}</b></p><p><span>Deliverables</span><b>DOC + PDF</b></p><p><span>Required By</span><b>{quote.requirement?.required_by || '15 Oct 2026'}</b></p><p><span>Expected first draft</span><b>13 Oct 2026</b></p><p className="marketplace_payment_amount"><span>Quote Amount</span><b>{amount}</b></p></section></div><section className="marketplace_payment_summary"><small>ORDER SUMMARY</small><p><span>Advocate fee</span><b>{amount}</b></p><p><span>Payment via</span><b>UPI</b></p><p><span>Total payable</span><strong>{amount}</strong></p><div><button type="button" onClick={onBack}>Back</button><button type="button" onClick={onPayment}>Pay {amount}</button></div></section></div>;
 }
 
-function Marketplace_DraftRequestCards({ requirements, bidId, bidAmount, onStartBid, onAmountChange, onBidEnter, onViewDetails }) {
-  return <div className="marketplace_quote_list marketplace_draft_request_list">{requirements.map((requirement) => { const ownerName = requirement.owner_name || (requirement.user_id === -1 ? 'Demo Advocate' : 'Demo User'); const initials = ownerName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(); return <article className="marketplace_quote_card" key={requirement.id}><div className="marketplace_quote_main"><div className="marketplace_quote_identity"><strong>{initials}</strong><div><h2>{ownerName} <em>✓ Verified User</em></h2><p>Legal Marketplace user · Draft request posted by {ownerName}</p></div></div><p className="marketplace_quote_text">{requirement.description || 'I can prepare a comprehensive legal draft tailored to your requirements.'}</p></div><aside><small>QUOTE</small>{bidId === requirement.id ? <input autoFocus type="number" min="1" value={bidAmount} onChange={(event) => onAmountChange(event.target.value)} onKeyDown={(event) => onBidEnter(event, requirement)} placeholder="Enter amount" aria-label={`Bid amount for ${requirement.title}`} /> : <button type="button" className="marketplace_quote_accept" onClick={() => onStartBid(requirement.id)}>Accept</button>}<button type="button" onClick={() => onViewDetails(requirement)}>View Details</button></aside></article>; })}</div>;
+function Marketplace_ConfirmPay({ quote, requestTitle, onBack, onPayment }) {
+  const amount = quote.fee || '₹3,000';
+  const advocateName = quote.name || 'Demo Advocate';
+  const initials = quote.initials || advocateName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase();
+  return (
+    <div className="marketplace_payment_page marketplace_payment_reference">
+      <button className="marketplace_payment_back" type="button" onClick={onBack}>← &nbsp; Back to Quotes</button>
+      <h1>Confirm &amp; Pay</h1>
+      <p>Review the accepted quote and complete payment to assign your request.</p>
+      <div className="marketplace_payment_columns">
+        <section className="marketplace_payment_card">
+          <small>ADVOCATE DETAILS</small>
+          <div className="marketplace_advocate_identity">
+            <strong>{initials}</strong>
+            <div><h2>{advocateName}</h2><mark>◉ &nbsp; Verified Advocate</mark></div>
+          </div>
+          <p><span>Practice</span><b>Commercial &amp; Corporate Law</b></p>
+          <p><span>Experience</span><b>{quote.experience || '12 Years'}</b></p>
+          <p><span>Rating</span><b>4.9 ★</b></p>
+          <p><span>Delivery</span><b>3 Business Days</b></p>
+          <p><span>Revisions</span><b>2 Included</b></p>
+        </section>
+        <section className="marketplace_payment_card">
+          <small>DRAFT DETAILS</small>
+          <p><span>Request</span><b>{quote.requirement?.title || requestTitle || 'Commercial Lease Agreement'}</b></p>
+          <p><span>Deliverables</span><b>DOC + PDF</b></p>
+          <p><span>Required By</span><b>{quote.requirement?.required_by || '15 Oct 2026'}</b></p>
+          <p><span>Expected first draft</span><b>13 Oct 2026</b></p>
+          <p className="marketplace_payment_amount"><span>Quote Amount</span><b>{amount}</b></p>
+        </section>
+      </div>
+      <section className="marketplace_payment_summary">
+        <small>ORDER SUMMARY</small>
+        <p><span>Advocate fee</span><b>{amount}</b></p>
+        <p><span>Payment via</span><b>UPI</b></p>
+        <p className="marketplace_payment_total"><span>Total payable</span><strong>{amount}</strong></p>
+        <div><button type="button" onClick={onBack}>Back</button><button type="button" onClick={onPayment}>Pay {amount}</button></div>
+      </section>
+    </div>
+  );
+}
+
+function Marketplace_DraftRequestCards({ requirements, bidId, bidAmount, sharedBidIds = JSON.parse(localStorage.getItem('marketplaceSharedBidIds') || '[]'), sharedBidAmounts = JSON.parse(localStorage.getItem('marketplaceSharedBidAmounts') || '{}'), onStartBid, onAmountChange, onBidEnter, onViewDetails, onConfirmBid = (id) => onBidEnter({ key: 'Enter' }, requirements.find((item) => item.id === id)) }) {
+  return <div className="marketplace_quote_list marketplace_draft_request_list">{requirements.map((requirement) => { const ownerName = requirement.owner_name || (requirement.user_id === -1 ? 'Demo Advocate' : 'Demo User'); const initials = ownerName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(); const bidShared = sharedBidIds.includes(requirement.id); const sharedAmount = sharedBidAmounts[requirement.id] || requirement.bid_amount; return <article className="marketplace_quote_card" key={requirement.id}><div className="marketplace_quote_main"><div className="marketplace_quote_identity"><strong>{initials}</strong><div><h2>{ownerName} <em>✓ Verified User</em></h2><p>Legal Marketplace user · Draft request posted by {ownerName}</p></div></div><p className="marketplace_quote_text">{requirement.description || 'I can prepare a comprehensive legal draft tailored to your requirements.'}</p></div><aside><small>QUOTE</small>{bidShared ? <><span className="marketplace_bid_shared_pill">Bid Shared</span><b className="marketplace_bid_shared_amount">₹{Number(sharedAmount || 0).toLocaleString('en-IN')}</b></> : bidId === requirement.id ? <><input autoFocus type="number" min="1" value={bidAmount} onChange={(event) => onAmountChange(event.target.value)} onKeyDown={(event) => onBidEnter(event, requirement)} placeholder="Enter amount" aria-label={`Bid amount for ${requirement.title}`} /><button type="button" className="marketplace_quote_accept" onClick={() => onConfirmBid(requirement.id)}>Accept</button></> : <button type="button" className="marketplace_quote_accept" onClick={() => onStartBid(requirement.id)}>Accept</button>}<button type="button" onClick={() => onViewDetails(requirement)}>View Details</button></aside></article>; })}</div>;
 }
 
 function Marketplace_AdvocateMessages({ requirementId }) {
@@ -365,7 +816,7 @@ function Marketplace_AdvocateMessages({ requirementId }) {
 
   useEffect(() => {
     if (!requirementId) return;
-    fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/messages`, { headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` } })
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/messages`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
       .then(Marketplace_ReadResponse)
       .then((result) => setMarketplaceMessages(Array.isArray(result) ? result : []))
       .catch(() => setMarketplaceMessages([]));
@@ -374,132 +825,545 @@ function Marketplace_AdvocateMessages({ requirementId }) {
   return <section className="marketplace_workspace_panel marketplace_advocate_messages"><h2>Requester Messages</h2>{marketplaceMessages.length ? marketplaceMessages.map((item) => <div className="marketplace_advocate_message" key={item.id}><p>{item.message}</p><small>{item.status === 'seen' ? 'Seen' : 'Waiting'}</small></div>) : <p className="marketplace_advocate_messages_empty">No requester messages yet.</p>}</section>;
 }
 
-function Marketplace_AdvocateQuotes({ requestTitle, onBack, onWorkspace, onDraftRequest, onNeedDraft, onAssignments, onConfirmPay, hasBids }) {
+function Marketplace_AdvocateRequestList({ requirements, onSelect, onBack, onNeedDraft, onAssignments, onDraftRequest, onReviewBids, actionLabel = 'Open Workspace' }) {
+  const [tab] = useState('drafts');
+  const [myRequests, setMyRequests] = useState([]);
+  useEffect(() => {
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/mine`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
+      .then(Marketplace_ReadResponse)
+      .then((result) => setMyRequests(Array.isArray(result) ? result : []))
+      .catch(() => setMyRequests([]));
+  }, []);
+  const requests = requirements;
+  const ownedRequests = myRequests.length ? myRequests : [{ id: 'demo-owned-1', title: 'Commercial Lease Agreement', description: 'Your posted request and client requirements.', category: 'my-requests' }];
+  const works = ownedRequests.filter((request) => request.payment_completed && request.work_started);
+  const visibleRequests = tab === 'drafts' ? requests : tab === 'my-requests' ? ownedRequests : tab === 'my-works' ? (works.length ? works : [{ id: 'demo-work-1', title: 'Employment Agreement Review', description: 'Work currently assigned to you.', category: 'my-works' }]) : [...requests, ...ownedRequests];
+  return <div className="marketplace_workspace_page marketplace_workspace_request_browser"><div className="marketplace_quotes_topbar"><button type="button" onClick={onBack}>← Back to Marketplace</button><div><button type="button" onClick={onNeedDraft}>Need a Legal Draft</button><button type="button" onClick={onAssignments}>My Assignments</button><button className="marketplace_quotes_tab_active" type="button">Workspace</button></div></div><h1>Advocate Workspace</h1><p className="marketplace_workspace_subtitle">Collaborate with your advocate on JB-LM-20261008-001.</p><div className="marketplace_workspace_advocate"><strong>DA</strong><div><h2>Demo Advocate <em><span aria-hidden="true">✓</span> Verified Advocate</em></h2><p>Commercial &amp; Corporate Law</p></div><span><small>ORDER</small><b>1</b><mark>Draft Status: In Progress</mark></span></div><div className="marketplace_workspace_tabs"><button className="marketplace_workspace_tab_active" type="button">Upload a Draft</button><button type="button" onClick={onDraftRequest}>Draft Request</button><button type="button" onClick={onReviewBids}>Review &amp; Accept Bids</button></div><div className="marketplace_workspace_request_list">{visibleRequests.length ? visibleRequests.map((request, index) => <article key={`${request.id}-${index}`}><div className="marketplace_workspace_request_content"><span className="marketplace_workspace_request_icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M6 2.5H11.5L15 6V17.5H6V2.5Z" stroke="#806000" strokeWidth="1.3" strokeLinejoin="round"/><path d="M11.5 2.5V6H15M8.5 9H12.5M8.5 12H12.5" stroke="#806000" strokeWidth="1.3" strokeLinecap="round"/></svg></span><div><small>ACTIVE PROJECT</small><h2>{request.title}</h2><p>{request.description || 'Continue work on this assigned legal draft.'}</p></div></div><aside><button type="button" onClick={() => onSelect(request)}>{actionLabel}</button></aside></article>) : <div className="marketplace_workspace_empty"><strong>No active projects</strong><p>Projects assigned to you or currently in progress will appear here.</p></div>}</div></div>;
+}
+
+function Marketplace_RequirementFiles({ files }) {
+  let parsedFiles = files;
+  if (typeof parsedFiles === 'string') {
+    try {
+      parsedFiles = JSON.parse(parsedFiles);
+    } catch (error) {
+      parsedFiles = [];
+    }
+  }
+  if (!Array.isArray(parsedFiles) || !parsedFiles.length) return <p>No supporting documents listed.</p>;
+  return <div className="marketplace_requirement_preview_files">{parsedFiles.map((file, index) => { const name = typeof file === 'string' ? file : file.name; const extension = name?.split('.').pop()?.toUpperCase() || 'FILE'; const size = typeof file === 'object' && file.size ? Marketplace_FormatFileSize(file.size) : 'Uploaded'; return <React.Fragment key={`${name}-${index}`}><b>{extension}</b><strong>{name}<small>{size}</small></strong></React.Fragment>; })}</div>;
+}
+
+function Marketplace_AdvocateQuotes({ requestTitle, initialRequirement = null, onBack, onWorkspace, onDraftRequest, onNeedDraft, onAssignments, onConfirmPay, embedded = false, activeTopTab = 'assignments' }) {
+   const [marketplaceSelectedRequirement, setMarketplaceSelectedRequirement] = useState(initialRequirement?.bids?.length ? initialRequirement : null);
   const [marketplaceBidQuote, setMarketplaceBidQuote] = useState(null);
   const [marketplaceBidAmount, setMarketplaceBidAmount] = useState('');
   const [marketplaceConfirmingBid, setMarketplaceConfirmingBid] = useState(false);
+  const [marketplaceBidSuccess, setMarketplaceBidSuccess] = useState(false);
   const [marketplacePreviewQuote, setMarketplacePreviewQuote] = useState(null);
   const [marketplaceRequirements, setMarketplaceRequirements] = useState([]);
-  const marketplaceQuotes = [
-    { initials: 'PS', name: 'Adv. Priya Sharma', rating: '4.9', reviews: '128', experience: '12 years', fee: '₹5,000', badge: 'Best value', text: 'I can prepare a comprehensive commercial lease agreement tailored to your requirements and deliver the first draft within 3 business days.' },
-    { initials: 'RM', name: 'Adv. Rohan Mehta', rating: '4.8', reviews: '96', experience: '9 years', fee: '₹6,000', text: 'I regularly draft leases for office and retail premises. I will add a rent-escalation schedule, lock-in and fit-out clauses, and a short explainer for your team.' },
-    { initials: 'KI', name: 'Adv. Kavya Iyer', rating: '4.7', reviews: '64', experience: '7 years', fee: '₹9,000', badge: 'Fastest', text: 'I can turn this around quickly with a dispute-resistant structure, clear default, cure and arbitration provisions, and deliver the first draft in 2 business days.' },
-  ];
+  const marketplaceDemoAdvocateProfile = { initials: 'DA', name: 'Demo Advocate', rating: '4.9', reviews: 'Demo', experience: '12 years', badge: 'Best value', text: 'I can prepare a comprehensive legal draft tailored to your requirements and deliver the first draft within 3 business days.' };
+  useEffect(() => {
+     setMarketplaceSelectedRequirement(initialRequirement?.bids?.length ? initialRequirement : null);
+  }, [initialRequirement]);
   useEffect(() => {
     fetch(`${config.apiBaseUrl}/marketplace/requirements`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
-    }).then(Marketplace_ReadResponse).then((result) => {
+      headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || localStorage.getItem('authToken') || ''}` },
+    }).then(Marketplace_ReadResponse).then(async (result) => {
       const requirements = Array.isArray(result) ? result : result.value || result.data || [];
-      setMarketplaceRequirements(requirements);
+      const visibleRequirements = requirements.filter((requirement) => Number(requirement.payment_completed) !== 1);
+        setMarketplaceRequirements(visibleRequirements);
+        if (initialRequirement) {
+          const matchingRequirement = visibleRequirements.find((requirement) => String(requirement.id) === String(initialRequirement.id));
+          setMarketplaceSelectedRequirement(matchingRequirement || null);
+        } else {
+          setMarketplaceSelectedRequirement(visibleRequirements.find((requirement) => requirement.bids?.length) || null);
+        }
     }).catch(() => setMarketplaceRequirements([]));
   }, []);
-  const publishedQuotes = marketplaceRequirements.flatMap((requirement, index) => {
-    const bids = requirement.bids?.length ? requirement.bids : [null];
-    return bids.map((bid, bidIndex) => ({
-      ...marketplaceQuotes[(index + bidIndex) % marketplaceQuotes.length],
-      requirement,
-      bid,
-      fee: bid ? `₹${bid.amount}` : undefined,
-      text: requirement.description || marketplaceQuotes[index % marketplaceQuotes.length].text,
-    }));
+  useEffect(() => {
+    if (!marketplacePreviewQuote) return undefined;
+    const documentRows = Array.from(document.querySelectorAll('.marketplace_requirement_preview_files strong'));
+    const files = marketplacePreviewQuote.requirement?.files || [];
+    const openDocument = (index) => {
+      const file = files[index];
+      const source = typeof file === 'object' ? (file.url || file.dataUrl) : '';
+      if (source) window.open(source, '_blank', 'noopener,noreferrer');
+      else window.alert('This demo document is listed, but its file content is not available in the current session.');
+    };
+    documentRows.forEach((row, index) => {
+      row.setAttribute('role', 'button');
+      row.setAttribute('tabindex', '0');
+      row.onclick = () => openDocument(index);
+      row.onkeydown = (event) => { if (event.key === 'Enter' || event.key === ' ') openDocument(index); };
+    });
+    return () => documentRows.forEach((row) => { row.onclick = null; row.onkeydown = null; });
+  }, [marketplacePreviewQuote]);
+  const allPublishedQuotes = marketplaceRequirements.flatMap((requirement) => {
+    return (requirement.bids || []).map((bid) => {
+      const quoteTemplate = marketplaceDemoAdvocateProfile;
+       const isDemoAdvocate = Number(bid?.advocate_user_id) === -1;
+       const advocateName = bid?.advocate_name || (isDemoAdvocate ? 'Demo Advocate' : 'Advocate');
+      return {
+        ...quoteTemplate,
+        name: advocateName,
+        initials: advocateName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase(),
+        requirement,
+        bid,
+        fee: bid ? `₹${bid.amount}` : undefined,
+        text: requirement.description || quoteTemplate.text,
+      };
+    });
   });
-
+  const publishedQuotes = marketplaceSelectedRequirement ? allPublishedQuotes.filter((quote) => String(quote.requirement.id) === String(marketplaceSelectedRequirement.id)) : [];
+  const hasBids = Boolean(marketplaceSelectedRequirement?.bids?.length);
+  useEffect(() => {
+    if (!marketplaceSelectedRequirement?.id || marketplaceSelectedRequirement.bids?.length) return undefined;
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${marketplaceSelectedRequirement.id}`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || localStorage.getItem('authToken') || ''}` } })
+      .then(Marketplace_ReadResponse)
+      .then((detail) => { if (Array.isArray(detail.bids) && detail.bids.length) setMarketplaceSelectedRequirement((current) => ({ ...current, ...detail })); })
+      .catch(() => {});
+    return undefined;
+  }, [marketplaceSelectedRequirement]);
   return (
-    <div className="marketplace_quotes_page">
-      <div className="marketplace_quotes_topbar"><button type="button" onClick={onBack}>← Back to Marketplace</button><div><button className="marketplace_quotes_tab_active" type="button" onClick={onNeedDraft}>Need a Legal Draft</button><button type="button" onClick={onAssignments}>My Assignments</button><button type="button" onClick={onWorkspace}>Workspace</button></div></div>
-      <div className="marketplace_quotes_heading"><h1>Advocate Quotes</h1><p>Review quotes received for your legal drafting requirement.</p></div>
-       <div className="marketplace_quotes_tabs"><button type="button" onClick={onWorkspace}>Upload a Draft</button><button type="button" onClick={onDraftRequest}>Draft Request</button><button className="marketplace_quotes_tab_active" type="button">Review &amp; Accept Bids</button></div>
-      <div className="marketplace_quotes_summary"><span><small>ORDER ID</small><b>JB-LM-20261008-001</b></span><span><small>REQUEST</small><b>{requestTitle || 'Commercial Lease Agreement'}</b></span><span><small>ADVOCATE</small><b>Adv. Priya Sharma</b></span></div>
-       {hasBids && publishedQuotes.length ? <div className="marketplace_quote_list">{publishedQuotes.map((quote, index) => <article className="marketplace_quote_card" key={`${quote.requirement.id}-${index}`}><div className="marketplace_quote_main"><div className="marketplace_quote_identity"><strong>{quote.initials}</strong><div><h2>{quote.name} <em>✓ Verified Advocate</em></h2><p>★ {quote.rating} ({quote.reviews} reviews) · {quote.experience} experience · Contracts &amp; Commercial Law</p></div>{quote.badge && <mark>{quote.badge}</mark>}</div><p className="marketplace_quote_text">{quote.text}</p></div><aside><small>QUOTE</small>{quote.fee ? <><b>{quote.fee}</b><button type="button" onClick={() => onConfirmPay(quote)}>View Details</button></> : <>{marketplaceBidQuote === quote ? <input autoFocus type="number" min="1" value={marketplaceBidAmount} onChange={(event) => setMarketplaceBidAmount(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && Number(marketplaceBidAmount) > 0) setMarketplaceConfirmingBid(true); }} placeholder="Enter amount" aria-label="Bid amount" /> : <button type="button" className="marketplace_quote_accept" onClick={() => { setMarketplaceBidQuote(quote); setMarketplaceBidAmount(''); }}>Accept</button>}<button type="button" onClick={() => setMarketplacePreviewQuote(quote)}>View Details</button></>}</aside></article>)}</div> : <div className="marketplace_quotes_empty"><strong>No draft requests yet</strong><p>Published requirements from other users will appear here for you to review and bid on.</p></div>}
-       {marketplacePreviewQuote && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplacePreviewQuote(null)}><div className="marketplace_preview_modal marketplace_requirement_preview" role="dialog" aria-modal="true" aria-labelledby="marketplace_preview_title" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={() => setMarketplacePreviewQuote(null)}>×</button><div className="marketplace_review_card_heading"><span>REQUEST DETAILS</span></div><h2 id="marketplace_preview_title">{marketplacePreviewQuote.requirement?.title || requestTitle || 'Commercial Lease Agreement'}</h2><p>{marketplacePreviewQuote.requirement?.description || 'Prepare a comprehensive commercial lease agreement covering rent, security deposit, termination, renewal, maintenance responsibilities, indemnity, dispute resolution, and applicable legal clauses.'}</p><div className="marketplace_requirement_preview_columns"><section><span>DELIVERY</span><p><b>Required By</b><strong>{marketplacePreviewQuote.requirement?.required_by || '15 Oct 2026'}</strong></p><p><b>Preferred Delivery</b><strong>{marketplacePreviewQuote.requirement?.delivery_time || '6:00 PM'}</strong></p></section><section><span>DELIVERABLES &amp; REVISIONS</span><p><b>Formats</b><strong>DOC + PDF</strong></p><p><b>Revision allowance</b><strong>2 Revisions</strong></p></section></div><section><span>ADDITIONAL REQUIREMENTS</span><p>{marketplacePreviewQuote.requirement?.notes || 'Include a 3-year lock-in period, 5% annual rent escalation and a fit-out period of 45 days. Stamp duty to be shared equally.'}</p></section><section><span>SUPPORTING DOCUMENTS</span><div className="marketplace_requirement_preview_files"><b>PDF</b><strong>Property_Title_Deed.pdf<small>1.2 MB</small></strong><b>DOCX</b><strong>Lease_Term_Sheet.docx<small>84 KB</small></strong></div></section></div></div>}
-       {marketplaceConfirmingBid && <div className="marketplace_preview_backdrop" role="presentation"><div className="marketplace_preview_modal marketplace_bid_confirmation" role="dialog" aria-modal="true"><h2>Confirm your bid</h2><p>₹{marketplaceBidAmount} will be submitted as your bid to the customer for this requirement.</p><div><button type="button" onClick={() => setMarketplaceConfirmingBid(false)}>Cancel</button><button type="button" onClick={() => { setMarketplaceConfirmingBid(false); setMarketplaceBidQuote(null); }}>Confirm Bid</button></div></div></div>}
+     <div className={`marketplace_quotes_page${embedded ? ' marketplace_workspace_bids' : ''}`}>
+        {!embedded && <div className="marketplace_quotes_topbar"><button type="button" onClick={onBack}>← Back to Marketplace</button><div><button className={activeTopTab === 'draft' ? 'marketplace_quotes_tab_active' : ''} type="button" onClick={onNeedDraft}>Needs a Legal Draft</button><button className={activeTopTab === 'assignments' ? 'marketplace_quotes_tab_active' : ''} type="button" onClick={onAssignments}>My Posts</button><button className={activeTopTab === 'workspace' ? 'marketplace_quotes_tab_active' : ''} type="button" onClick={onWorkspace}>Workspace</button></div></div>}
+       {marketplaceBidSuccess && <div className="marketplace_publish_confirmation marketplace_bid_success" role="status"><span>✓ Bid submitted successfully.</span><button type="button" aria-label="Dismiss bid success message" onClick={() => setMarketplaceBidSuccess(false)}>×</button></div>}
+       <div className="marketplace_quotes_heading"><h1>Advocate Quotes</h1><p>Review quotes received for your legal drafting requirement.</p></div>
+       {!embedded && <Marketplace_Tabs className="marketplace_quotes_tabs" active="review" onChange={(value) => { if (value === 'upload') onWorkspace(); if (value === 'request') onDraftRequest(); }} items={[{ value: 'upload', label: 'Upload a Draft' }, { value: 'request', label: 'Draft Request' }, { value: 'review', label: 'Review & Accept Bids' }]} />}
+         <div className="marketplace_quotes_summary"><span><small>ORDER ID</small><b>{marketplaceSelectedRequirement?.order_id || 'JB-LM-20261008-001'}</b></span><span><small>REQUEST</small><b>{marketplaceSelectedRequirement?.title || requestTitle || 'Commercial Lease Agreement'}</b></span><span><small>ADVOCATE</small><b>{marketplaceSelectedRequirement?.bids?.[0]?.advocate_name || marketplaceSelectedRequirement?.advocate_name || 'Advocate'}</b></span></div>
+         {!marketplaceSelectedRequirement && <section className="marketplace_project_selector"><div><h2>Select a project</h2><p>Choose a project to review its bids and open the individual bid details.</p></div><div className="marketplace_project_selector_list">{marketplaceRequirements.length ? marketplaceRequirements.map((requirement) => <article key={requirement.id}><div className="marketplace_project_card_content"><span className="marketplace_project_card_icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M6 2.5H11.5L15 6V17.5H6V2.5Z" stroke="#806000" strokeWidth="1.3" strokeLinejoin="round"/><path d="M11.5 2.5V6H15M8.5 9H12.5M8.5 12H12.5" stroke="#806000" strokeWidth="1.3" strokeLinecap="round"/></svg></span><div><h3>{requirement.title || 'Untitled project'}</h3><p>{requirement.description || 'Review the client requirements and submitted advocate bids.'}</p><div className="marketplace_project_card_meta"><span>{typeof requirement.files?.[0] === 'string' ? requirement.files[0] : requirement.files?.[0]?.name || 'Supporting document'}</span><span>▣ Published {requirement.created_at ? new Date(requirement.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'recently'}</span></div></div></div><button type="button" onClick={() => setMarketplaceSelectedRequirement(requirement)}>Check Biddings</button></article>) : <div className="marketplace_quotes_empty"><strong>No projects available</strong><p>Published projects with bids will appear here.</p></div>}</div></section>}
+        {hasBids ? (publishedQuotes.length ? <div className="marketplace_quote_list">{publishedQuotes.map((quote, index) => <article className="marketplace_quote_card" key={`${quote.requirement.id}-${index}`}><div className="marketplace_quote_main"><div className="marketplace_quote_identity"><strong>{quote.initials}</strong><div><h2>{quote.name} <em>✓ Verified Advocate</em></h2><p>★ {quote.rating} ({quote.reviews} reviews) · {quote.experience} experience · Contracts &amp; Commercial Law</p></div>{quote.badge && <mark>{quote.badge}</mark>}</div><p className="marketplace_quote_text">{quote.text}</p></div><aside><small>QUOTE</small>{quote.fee ? <><b>{quote.fee}</b><button type="button" className="marketplace_quote_withdraw" onClick={() => window.alert('This quote cannot be withdrawn after it has been submitted.')}>Withdraw</button><button type="button" onClick={() => onConfirmPay(quote)}>View Details</button></> : <>{marketplaceBidQuote === quote ? <input autoFocus type="number" min="1" value={marketplaceBidAmount} onChange={(event) => setMarketplaceBidAmount(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && Number(marketplaceBidAmount) > 0) setMarketplaceConfirmingBid(true); }} placeholder="Enter amount" aria-label="Bid amount" /> : <button type="button" className="marketplace_quote_accept" onClick={() => { setMarketplaceBidQuote(quote); setMarketplaceBidAmount(''); }}>Accept</button>}<button type="button" onClick={() => setMarketplacePreviewQuote(quote)}>View Details</button></>}</aside></article>)}</div> : <div className="marketplace_quotes_empty"><strong>No bids yet</strong><p>This project does not have any advocate bids yet.</p></div>) : <div className="marketplace_quotes_empty"><strong>No bids yet</strong><p>Published requirements with advocate bids will appear here.</p></div>}
+       {marketplacePreviewQuote && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplacePreviewQuote(null)}><div className="marketplace_preview_modal marketplace_requirement_preview" role="dialog" aria-modal="true" aria-labelledby="marketplace_preview_title" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={() => setMarketplacePreviewQuote(null)}>×</button><div className="marketplace_review_card_heading"><span>REQUEST DETAILS</span></div><h2 id="marketplace_preview_title">{marketplacePreviewQuote.requirement?.title || requestTitle || 'Commercial Lease Agreement'}</h2><p>{marketplacePreviewQuote.requirement?.description || 'Prepare a comprehensive commercial lease agreement covering rent, security deposit, termination, renewal, maintenance responsibilities, indemnity, dispute resolution, and applicable legal clauses.'}</p><div className="marketplace_requirement_preview_columns"><section><span>DELIVERY</span><p><b>Required By</b><strong>{marketplacePreviewQuote.requirement?.required_by || '15 Oct 2026'}</strong></p><p><b>Preferred Delivery</b><strong>{marketplacePreviewQuote.requirement?.delivery_time || '6:00 PM'}</strong></p></section><section><span>DELIVERABLES &amp; REVISIONS</span><p><b>Formats</b><strong>DOC + PDF</strong></p><p><b>Revision allowance</b><strong>2 Revisions</strong></p></section></div><section><span>ADDITIONAL REQUIREMENTS</span><p>{marketplacePreviewQuote.requirement?.notes || 'Include a 3-year lock-in period, 5% annual rent escalation and a fit-out period of 45 days. Stamp duty to be shared equally.'}</p></section><section><span>SUPPORTING DOCUMENTS</span><Marketplace_RequirementFiles files={marketplacePreviewQuote.requirement?.files} /></section></div></div>}
+        {marketplaceConfirmingBid && <div className="marketplace_preview_backdrop" role="presentation"><div className="marketplace_preview_modal marketplace_bid_confirmation" role="dialog" aria-modal="true"><h2>Confirm your bid</h2><p>₹{marketplaceBidAmount} will be submitted as your bid to the customer for this requirement.</p><div><button type="button" onClick={() => setMarketplaceConfirmingBid(false)}>Cancel</button><button type="button" onClick={() => { setMarketplaceConfirmingBid(false); setMarketplaceBidQuote(null); setMarketplaceBidSuccess(true); }}>Confirm Bid</button></div></div></div>}
     </div>
   );
 }
 
-function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab = 'upload', onBack, onNeedDraft, onAssignments, onReviewBids }) {
+function Marketplace_RevisionHistory({ revisions, revisionLimit, requested, pendingRevision, onUpload, onView }) {
+  if (!requested) return null;
+  return <section className="marketplace_workspace_revision_history"><div><h2>Draft Versions</h2><p>{revisions.length} submitted · {Math.max(0, revisionLimit + 1 - revisions.length)} upload remaining</p></div>{revisions.slice().reverse().map((revision, index) => <article key={revision.id || `${revision.revision_number}-${revision.file_name}`}><div className="marketplace_revision_version"><span>Version {revision.revision_number}{revision.revision_number > 1 ? ` · Revision ${revision.revision_number - 1}` : ''}{index === 0 ? ' · Latest' : ''}</span><small>{revision.created_at ? new Date(revision.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Uploaded draft'}{revision.size ? ` · ${Marketplace_FormatFileSize(revision.size)}` : ''}</small></div><div className="marketplace_revision_upload"><button type="button" disabled={index !== 0} onClick={onUpload}>Upload &amp; Submit</button></div><div className="marketplace_revision_actions"><button type="button" onClick={() => onView(revision)}>View</button><button type="button" className="marketplace_revision_edit_button">Edit</button></div></article>)}{pendingRevision && <article className="marketplace_workspace_revision_pending"><span>Version {pendingRevision} · Revision {pendingRevision - 1} Requested</span><strong>Upload the requested revision</strong><small>This upload remains available until submitted.</small><button type="button" onClick={onUpload}>Upload &amp; Submit</button></article>}</section>;
+}
+
+function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab = 'upload', initialRequest = null, hasBids, onConfirmPay, onBack, onNeedDraft, onAssignments, onReviewBids }) {
+  const marketplaceDisplayRequestTitle = String(requestTitle || 'Commercial Lease Agreement').replace(/^w{3,}(?=[A-Z])/i, '') || 'Commercial Lease Agreement';
   const [marketplaceDraftFile, setMarketplaceDraftFile] = useState(null);
+  const [marketplaceSubmittedDraft, setMarketplaceSubmittedDraft] = useState(null);
+  const [marketplaceDraftPreviewUrl, setMarketplaceDraftPreviewUrl] = useState('');
+  const [marketplaceDraftRevisions, setMarketplaceDraftRevisions] = useState([]);
+   const [marketplaceRevisionLimit, setMarketplaceRevisionLimit] = useState(2);
+   const [marketplaceRevisionRequested, setMarketplaceRevisionRequested] = useState(initialRequest?.status === 'revision_requested' || Number(initialRequest?.revision_count) > 0);
+   const [marketplacePendingRevision, setMarketplacePendingRevision] = useState(initialRequest?.status === 'revision_requested' ? Number(initialRequest?.revision_count || 1) + 1 : null);
+  const [marketplaceSubmitConfirmation, setMarketplaceSubmitConfirmation] = useState(false);
   const [marketplaceUploadMessage, setMarketplaceUploadMessage] = useState('');
   const [marketplaceWorkspaceTab, setMarketplaceWorkspaceTab] = useState(initialTab);
   const [marketplaceRequestAvailable, setMarketplaceRequestAvailable] = useState(Boolean(requirementId && requestTitle));
-  const [marketplacePublishedRequirements, setMarketplacePublishedRequirements] = useState([]);
-  const [marketplaceRequestBidId, setMarketplaceRequestBidId] = useState(null);
-  const [marketplaceRequestBidAmount, setMarketplaceRequestBidAmount] = useState('');
-  const [marketplaceRequestBidConfirmation, setMarketplaceRequestBidConfirmation] = useState(false);
-  const [marketplaceRequestPreview, setMarketplaceRequestPreview] = useState(null);
-  const [marketplaceWorkMessage, setMarketplaceWorkMessage] = useState('');
-  const marketplaceIsAdvocate = (() => {
+   const [marketplacePublishedRequirements, setMarketplacePublishedRequirements] = useState([]);
+   const [marketplaceRequesterFiles, setMarketplaceRequesterFiles] = useState(() => initialRequest?.files || initialRequest?.fileMetadata || []);
+   const [marketplaceRequestBidId, setMarketplaceRequestBidId] = useState(null);
+   const [marketplaceRequestBidAmount, setMarketplaceRequestBidAmount] = useState('');
+   const [marketplaceRequestBidConfirmation, setMarketplaceRequestBidConfirmation] = useState(false);
+   const [marketplaceRequestPreview, setMarketplaceRequestPreview] = useState(null);
+   const [marketplaceRevisionDocumentPreview, setMarketplaceRevisionDocumentPreview] = useState(null);
+   const [marketplaceSelectedRequest, setMarketplaceSelectedRequest] = useState(initialRequest);
+   useEffect(() => {
+     const workspaceTopbar = document.querySelector('.marketplace_workspace_page .marketplace_quotes_topbar');
+     const backButton = workspaceTopbar?.querySelector(':scope > button');
+     if (backButton) backButton.textContent = '← Back to Marketplace';
+     workspaceTopbar?.querySelectorAll('button').forEach((button) => {
+       if (button.textContent.trim() === 'My Assignments') button.textContent = 'My Posts';
+     });
+   }, [marketplaceWorkspaceTab]);
+   useEffect(() => {
+     if (initialRequest) {
+       setMarketplaceSelectedRequest(initialRequest);
+       setMarketplaceRevisionRequested(['revision_requested', 'revision_submitted'].includes(initialRequest.status) || Number(initialRequest.revision_count) > 0);
+       setMarketplacePendingRevision(initialRequest.status === 'revision_requested' ? Number(initialRequest.revision_count || 1) + 1 : null);
+     }
+  }, [initialRequest]);
+   requestTitle = marketplaceSelectedRequest?.title || requestTitle;
+   requirementId = marketplaceSelectedRequest?.id || marketplaceSelectedRequest?.requirement_id || requirementId;
+   const marketplaceIsAdvocate = (() => {
     try {
-      const token = localStorage.getItem('authToken');
+      const token = sessionStorage.getItem('authToken');
       return token ? JSON.parse(atob(token.split('.')[1])).role === 'advocate' : false;
     } catch (error) {
       return false;
     }
-  })();
-  const marketplaceDraftInputRef = useRef(null);
+    })();
+   const marketplaceCurrentUserId = Marketplace_CurrentUserId();
+   const marketplaceDraftInputRef = useRef(null);
   const marketplaceUploadSectionRef = useRef(null);
   const marketplaceRequestSectionRef = useRef(null);
+  const marketplaceAdvocateName = Marketplace_CurrentUserName();
+   const marketplacePreviewDraft = marketplaceSubmittedDraft || marketplaceDraftFile;
+   const marketplaceOpenRevisionPreview = (revision) => {
+     const source = revision.dataUrl || revision.file_data || revision.url;
+     setMarketplaceRevisionDocumentPreview({ name: revision.file_name || revision.name || 'Submitted draft', source });
+   };
 
   useEffect(() => {
-    if (!requirementId || marketplaceIsAdvocate || marketplaceWorkspaceTab === 'request') {
+    const advocateCard = document.querySelector('.marketplace_workspace_advocate');
+    if (!advocateCard) return undefined;
+    advocateCard.style.setProperty('--marketplace-advocate-name', marketplaceAdvocateName);
+    advocateCard.style.setProperty('--marketplace-advocate-initials', marketplaceAdvocateName.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase());
+    return () => {
+      advocateCard.style.removeProperty('--marketplace-advocate-name');
+      advocateCard.style.removeProperty('--marketplace-advocate-initials');
+    };
+  }, [marketplaceAdvocateName]);
+
+  useEffect(() => {
+    const shouldShowProjectList = marketplaceWorkspaceTab === 'upload' && !marketplaceSelectedRequest;
+    if (shouldShowProjectList || !requirementId || marketplaceIsAdvocate || marketplaceWorkspaceTab === 'request') {
       setMarketplaceRequestAvailable(false);
-      fetch(`${config.apiBaseUrl}/marketplace/requirements?mode=available`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
+      const requirementsUrl = shouldShowProjectList
+        ? `${config.apiBaseUrl}/marketplace/requirements?mode=working`
+        : marketplaceIsAdvocate || marketplaceWorkspaceTab === 'request'
+        ? `${config.apiBaseUrl}/marketplace/requirements?mode=available`
+        : `${config.apiBaseUrl}/marketplace/requirements/mine`;
+      fetch(requirementsUrl, {
+        headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
       }).then(Marketplace_ReadResponse).then((result) => {
         const requirements = Array.isArray(result) ? result : result.value || result.data || [];
-        setMarketplacePublishedRequirements(requirements);
+         setMarketplacePublishedRequirements(requirements);
       }).catch(() => setMarketplacePublishedRequirements([]));
       return;
     }
     fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
+      headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
     }).then((response) => {
       setMarketplaceRequestAvailable(response.ok || Boolean(requestTitle));
     }).catch(() => setMarketplaceRequestAvailable(Boolean(requestTitle)));
-  }, [requirementId, requestTitle, marketplaceIsAdvocate, marketplaceWorkspaceTab]);
+  }, [requirementId, requestTitle, marketplaceIsAdvocate, marketplaceWorkspaceTab, marketplaceSelectedRequest]);
+
+   useEffect(() => {
+     if (!Number.isInteger(Number(requirementId))) return;
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/drafts`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
+      .then(Marketplace_ReadResponse)
+      .then((result) => setMarketplaceDraftRevisions(Marketplace_MergeDrafts(Array.isArray(result) ? result : [], Marketplace_ReadLocalDrafts(requirementId))))
+      .catch(() => setMarketplaceDraftRevisions([]));
+    fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
+      .then(Marketplace_ReadResponse)
+        .then((result) => {
+          setMarketplaceRequesterFiles(Array.isArray(result.files) ? result.files : Array.isArray(result.fileMetadata) ? result.fileMetadata : []);
+          setMarketplaceRevisionLimit(Number(result.revision_attempts) || 2);
+         setMarketplaceRevisionRequested(['revision_requested', 'revision_submitted', 'full_draft_completed'].includes(result.status) || Number(result.revision_count) > 0);
+         setMarketplacePendingRevision(result.status === 'revision_requested' ? Number(result.revision_count || 1) + 1 : null);
+       })
+      .catch(() => {});
+   }, [requirementId]);
+   useEffect(() => {
+     if (initialTab !== 'upload' || !marketplaceRevisionRequested) return undefined;
+     const timer = window.setTimeout(() => marketplaceUploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+     return () => window.clearTimeout(timer);
+   }, [initialTab, marketplaceRevisionRequested]);
+
+     const hasSubmittedDraft = marketplaceDraftRevisions.length > 0 || Boolean(marketplaceSubmittedDraft);
+     useEffect(() => {
+       const input = document.createElement('input');
+       input.type = 'file';
+       input.accept = '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+       input.style.display = 'none';
+       input.onchange = (event) => {
+         const file = event.target.files?.[0];
+         if (!file) return;
+         if (!/\.(pdf|doc|docx)$/i.test(file.name)) {
+           setMarketplaceUploadMessage('Please select a PDF, DOC or DOCX file.');
+           return;
+         }
+         if (marketplaceDraftRevisions.length >= marketplaceRevisionLimit + 1) {
+           setMarketplaceUploadMessage(`Revision limit reached. No more than ${marketplaceRevisionLimit} submission${marketplaceRevisionLimit === 1 ? '' : 's'} allowed.`);
+           return;
+         }
+         setMarketplaceDraftFile(file);
+         setMarketplaceUploadMessage('');
+         event.target.value = '';
+       };
+       document.body.appendChild(input);
+       marketplaceDraftInputRef.current = input;
+       return () => {
+         input.remove();
+         marketplaceDraftInputRef.current = null;
+       };
+     }, [marketplaceDraftRevisions.length, marketplaceRevisionLimit]);
+     useEffect(() => {
+       return undefined;
+       const summaryView = document.querySelector('.marketplace_workspace_summary button');
+      const summaryTitle = document.querySelector('.marketplace_workspace_summary > span:first-child b');
+      if (summaryTitle) summaryTitle.textContent = marketplaceDisplayRequestTitle;
+      const allPostedDocumentButtons = Array.from(document.querySelectorAll('.marketplace_workspace_documents button'));
+      document.querySelectorAll('.marketplace_workspace_panel h2').forEach((heading) => {
+       if (heading.querySelector('.marketplace_workspace_heading_icon')) return;
+       const label = heading.textContent || '';
+       if (!/^[↗⌕]/.test(label)) return;
+       heading.textContent = label.replace(/^[↗⌕]\s*/, '');
+       const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+       icon.setAttribute('class', 'marketplace_workspace_heading_icon');
+       icon.setAttribute('width', '15');
+       icon.setAttribute('height', '15');
+       icon.setAttribute('viewBox', '0 0 15 15');
+       icon.setAttribute('fill', 'none');
+       [['M8.46494 6.53501C7.95284 6.02359 7.25869 5.73633 6.53494 5.73633C5.8112 5.73633 5.11705 6.02359 4.60494 6.53501L2.67432 8.46501C2.16237 8.97696 1.87476 9.67131 1.87476 10.3953C1.87476 11.1193 2.16237 11.8137 2.67432 12.3256C3.18627 12.8376 3.88062 13.1252 4.60463 13.1252C5.32864 13.1252 6.02299 12.8376 6.53494 12.3256L7.49994 11.3606', 'black'], ['M6.53491 8.46519C7.04702 8.97661 7.74117 9.26387 8.46491 9.26387C9.18865 9.26387 9.88281 8.97661 10.3949 8.46519L12.3255 6.53519C12.8375 6.02324 13.1251 5.32888 13.1251 4.60487C13.1251 3.88087 12.8375 3.18651 12.3255 2.67456C11.8136 2.16261 11.1192 1.875 10.3952 1.875C9.67122 1.875 8.97686 2.16261 8.46491 2.67456L7.49991 3.63956', 'black']].forEach(([d, stroke]) => { const path = document.createElementNS('http://www.w3.org/2000/svg', 'path'); path.setAttribute('d', d); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round'); path.setAttribute('stroke', stroke); icon.appendChild(path); });
+       heading.prepend(icon);
+     });
+     document.querySelectorAll('.marketplace_workspace_revision_history article').forEach((article) => {
+       const versionLabel = article.querySelector(':scope > span');
+       if (versionLabel && !versionLabel.querySelector('.marketplace_revision_history_icon')) {
+         const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+         icon.setAttribute('class', 'marketplace_revision_history_icon');
+         icon.setAttribute('width', '27');
+         icon.setAttribute('height', '27');
+         icon.setAttribute('viewBox', '0 0 27 27');
+         icon.innerHTML = '<rect width="27" height="27" rx="4" fill="#F5B400" fill-opacity="0.13"/><path d="M4.79925 18.0675C5.75086 19.992 7.29458 21.5606 9.20362 22.5428C11.0987 23.5164 13.2597 23.845 15.3585 23.4788C17.4637 23.1083 19.3924 22.0664 20.8564 20.5088C22.3335 18.9361 23.274 16.9357 23.5429 14.7949C23.8154 12.6493 23.4044 10.4723 22.3684 8.57367C21.3418 6.68951 19.7371 5.18498 17.7908 4.2818C15.8577 3.38649 13.6852 3.14633 11.6033 3.5978C9.522 4.04892 7.8165 5.07492 6.40575 6.69717C6.23587 6.87717 5.57888 7.60393 5.03325 8.7008M8.4375 9.00005L4.37738 9.81005L3.375 5.62505M13.5 10.1251V14.625L16.875 16.875" stroke="#9A750E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+         versionLabel.prepend(icon);
+       }
+       const uploadButton = article.querySelector('.marketplace_revision_upload button');
+       if (uploadButton && !uploadButton.querySelector('.marketplace_upload_button_icon')) {
+         const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+         icon.setAttribute('class', 'marketplace_upload_button_icon');
+         icon.setAttribute('width', '24');
+         icon.setAttribute('height', '24');
+         icon.setAttribute('viewBox', '0 0 24 24');
+         icon.innerHTML = '<path d="M12 12V21M14.5 14L12 12L9.5 14M5.034 9.117C4.088 9.355 3.262 9.93 2.71 10.735C2.159 11.539 1.92 12.517 2.038 13.485C2.157 14.453 2.625 15.344 3.354 15.992C4.084 16.639 5.025 16.998 6 17H7M15.83 7.138C15.488 5.785 14.645 4.612 13.47 3.857C12.296 3.103 10.878 2.823 9.505 3.075C8.132 3.327 6.906 4.091 6.076 5.214C5.246 6.336 4.873 7.732 5.034 9.118M17 17C17.706 17 18.404 16.85 19.048 16.56C19.692 16.27 20.267 15.847 20.736 15.32C21.205 14.792 21.556 14.17 21.767 13.497C21.979 12.823 22.045 12.112 21.962 11.411C21.879 10.71 21.648 10.034 21.285 9.429C20.922 8.823 20.434 8.301 19.855 7.898C19.276 7.494 18.618 7.218 17.924 7.087C17.23 6.956 16.517 6.973 15.83 7.138" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>';
+         uploadButton.prepend(icon);
+       }
+       const viewButton = article.querySelector('.marketplace_revision_actions button:first-child');
+       if (viewButton && !viewButton.querySelector('.marketplace_view_button_icon')) {
+         const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+         icon.setAttribute('class', 'marketplace_view_button_icon');
+         icon.setAttribute('width', '20');
+         icon.setAttribute('height', '20');
+         icon.setAttribute('viewBox', '0 0 24 24');
+         icon.setAttribute('fill', 'none');
+         icon.innerHTML = '<path d="M2.4 12C4.45 7.78 7.62 5.67 12 5.67S19.55 7.78 21.6 12C19.55 16.22 16.38 18.33 12 18.33S4.45 16.22 2.4 12Z" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="white" stroke-width="2"/>';
+         viewButton.prepend(icon);
+       }
+       const editButton = article.querySelector('.marketplace_revision_actions .marketplace_revision_edit_button');
+       if (editButton && !editButton.querySelector('.marketplace_edit_button_icon')) {
+         const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+         icon.setAttribute('class', 'marketplace_edit_button_icon');
+         icon.setAttribute('width', '20');
+         icon.setAttribute('height', '20');
+         icon.setAttribute('viewBox', '0 0 24 24');
+         icon.setAttribute('fill', 'none');
+         icon.innerHTML = '<path d="M4 20H8L18.5 9.5C19.328 8.672 19.328 7.328 18.5 6.5C17.672 5.672 16.328 5.672 15.5 6.5L5 17V20Z" stroke="#C28E00" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 8L17 11" stroke="#C28E00" stroke-width="1.8" stroke-linecap="round"/>';
+         editButton.prepend(icon);
+       }
+     });
+     const postedDocumentsTable = document.querySelector('.marketplace_workspace_documents');
+     if (postedDocumentsTable) {
+       let requesterFiles = marketplaceRequesterFiles;
+       if (typeof requesterFiles === 'string') {
+         try { requesterFiles = JSON.parse(requesterFiles); } catch (error) { requesterFiles = []; }
+       }
+       requesterFiles = Array.isArray(requesterFiles) ? requesterFiles : [];
+       const rows = [];
+       if (marketplaceSubmittedDraft) rows.push({ name: marketplaceSubmittedDraft.name, size: marketplaceSubmittedDraft.size, date: 'Just now', source: marketplaceSubmittedDraft });
+       requesterFiles.forEach((file) => rows.push({ name: typeof file === 'string' ? file : file.name || file.file_name, size: typeof file === 'object' ? file.size : 0, date: 'Requester document', source: file }));
+       postedDocumentsTable.replaceChildren();
+       ['File Name', 'Size', 'Uploaded On', 'Actions'].forEach((label) => { const cell = document.createElement('span'); cell.textContent = label; postedDocumentsTable.appendChild(cell); });
+       if (!rows.length) {
+         const placeholder = document.createElement('span');
+         placeholder.className = 'marketplace_workspace_documents_placeholder';
+         placeholder.textContent = 'No documents posted by the requester.';
+         placeholder.style.gridColumn = '1 / -1';
+         postedDocumentsTable.appendChild(placeholder);
+       } else rows.forEach((file) => {
+         [file.name || 'Requester document', file.size ? Marketplace_FormatFileSize(file.size) : 'Uploaded', file.date].forEach((value) => { const cell = document.createElement('span'); cell.textContent = value; postedDocumentsTable.appendChild(cell); });
+         const actionCell = document.createElement('span');
+         const button = document.createElement('button');
+         button.type = 'button';
+         button.textContent = file.source?.dataUrl || file.source?.url ? 'View' : 'Preview';
+         button.onclick = () => { const source = file.source?.dataUrl || file.source?.url; if (source) window.open(source, '_blank', 'noopener,noreferrer'); else warnUnavailable(); };
+         actionCell.appendChild(button);
+         postedDocumentsTable.appendChild(actionCell);
+       });
+     }
+    const thumbnailPanel = document.querySelector('.marketplace_workspace_draft_preview_body > aside');
+    const warnUnavailable = () => window.alert('This preview is a sample document. The uploaded file content is not available in the current session.');
+    if (summaryView) {
+        summaryView.disabled = false;
+       summaryView.onclick = () => {
+         if (marketplaceSubmittedDraft || marketplaceDraftFile) marketplaceOpenDraftPreview();
+         else if (marketplaceDraftRevisions.length) marketplaceOpenRevisionPreview(marketplaceDraftRevisions[marketplaceDraftRevisions.length - 1]);
+         else warnUnavailable();
+       };
+       const summary = summaryView.parentElement;
+        summary?.querySelectorAll('.marketplace_workspace_summary_edit').forEach((button) => button.remove());
+        if (summary) {
+          const summaryEdit = document.createElement('button');
+          summaryEdit.type = 'button';
+          summaryEdit.className = 'marketplace_workspace_summary_edit';
+          summaryEdit.innerHTML = '<svg class="marketplace_edit_button_icon" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 20H8L18.5 9.5C19.328 8.672 19.328 7.328 18.5 6.5C17.672 5.672 16.328 5.672 15.5 6.5L5 17V20Z" stroke="#C28E00" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 8L17 11" stroke="#C28E00" stroke-width="1.8" stroke-linecap="round"/></svg>Edit';
+          summaryEdit.onclick = () => { if (hasSubmittedDraft) marketplaceUploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+          summaryEdit.disabled = false;
+          summaryEdit.style.opacity = '1';
+          summaryEdit.style.cursor = 'pointer';
+          summary.appendChild(summaryEdit);
+        }
+      }
+    allPostedDocumentButtons.forEach((button) => { button.onclick = () => marketplaceSubmittedDraft ? marketplaceOpenDraftPreview() : warnUnavailable(); });
+    let cancelled = false;
+    const renderPdfThumbnails = async () => {
+      if (!thumbnailPanel || !marketplacePreviewDraft || !/\.pdf$/i.test(marketplacePreviewDraft.name)) return;
+      try {
+        thumbnailPanel.replaceChildren();
+        const loadingLabel = document.createElement('small');
+        loadingLabel.textContent = 'Loading pages...';
+        thumbnailPanel.appendChild(loadingLabel);
+        const bytes = new Uint8Array(await marketplacePreviewDraft.arrayBuffer());
+        const pdf = await pdfjsLib.getDocument({ data: bytes, disableWorker: true, useWorkerFetch: false, isEvalSupported: false }).promise;
+        if (cancelled) return;
+        thumbnailPanel.replaceChildren();
+        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+          const page = await pdf.getPage(pageNumber);
+          if (cancelled) return;
+          const baseViewport = page.getViewport({ scale: 1 });
+          const viewport = page.getViewport({ scale: 54 / baseViewport.width });
+          const thumb = document.createElement('div');
+          thumb.className = 'marketplace_workspace_page_thumb';
+          const canvas = document.createElement('canvas');
+          canvas.width = viewport.width;
+          canvas.height = viewport.height;
+          thumb.appendChild(canvas);
+          const label = document.createElement('small');
+          label.textContent = `Page ${pageNumber}`;
+          thumbnailPanel.append(thumb, label);
+          await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise;
+        }
+        pdf.destroy();
+      } catch (error) {
+        if (thumbnailPanel) {
+          thumbnailPanel.replaceChildren();
+          const errorLabel = document.createElement('small');
+          errorLabel.textContent = 'Pages unavailable';
+          thumbnailPanel.appendChild(errorLabel);
+        }
+      }
+    };
+    renderPdfThumbnails();
+    return () => {
+      cancelled = true;
+       if (summaryView) summaryView.onclick = null;
+       summaryView?.parentElement?.querySelectorAll('.marketplace_workspace_summary_edit').forEach((button) => button.remove());
+      allPostedDocumentButtons.forEach((button) => { button.onclick = null; });
+    };
+  // The preview callback is declared below with the upload handlers.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+     }, [marketplaceWorkspaceTab, marketplaceSubmittedDraft, marketplaceDraftFile, marketplaceDraftPreviewUrl, marketplacePreviewDraft, marketplaceDraftRevisions, marketplaceIsAdvocate, hasSubmittedDraft, marketplaceRequesterFiles, marketplaceDisplayRequestTitle]);
+
+   useEffect(() => {
+     const viewButton = document.querySelector('.marketplace_workspace_summary > button:not(.marketplace_workspace_summary_edit)');
+     if (!viewButton) return undefined;
+     const openPreview = () => {
+       if (marketplaceSubmittedDraft || marketplaceDraftFile) marketplaceOpenDraftPreview();
+       else if (marketplaceDraftRevisions.length) marketplaceOpenRevisionPreview(marketplaceDraftRevisions[marketplaceDraftRevisions.length - 1]);
+       else window.alert('No submitted draft is available to preview yet.');
+     };
+     viewButton.addEventListener('click', openPreview);
+     return () => viewButton.removeEventListener('click', openPreview);
+   }, [marketplaceSubmittedDraft, marketplaceDraftFile, marketplaceDraftRevisions]);
+
+   if (!marketplaceSelectedRequest && marketplaceWorkspaceTab === 'upload') {
+    const marketplaceWorkingRequirements = marketplacePublishedRequirements.filter((request) => request.user_id == null || String(request.user_id) !== String(marketplaceCurrentUserId));
+    return <Marketplace_AdvocateRequestList requirements={marketplaceWorkingRequirements} onSelect={(request) => setMarketplaceSelectedRequest(request)} onBack={onBack} onNeedDraft={onNeedDraft} onAssignments={onAssignments} onDraftRequest={() => setMarketplaceWorkspaceTab('request')} onReviewBids={() => setMarketplaceWorkspaceTab('bids')} actionLabel="Upload Draft" />;
+  }
 
   const marketplaceSelectDraft = (event) => {
+     if (marketplaceDraftRevisions.length >= marketplaceRevisionLimit + 1) {
+      setMarketplaceUploadMessage(`Revision limit reached. No more than ${marketplaceRevisionLimit} submission${marketplaceRevisionLimit === 1 ? '' : 's'} allowed.`);
+      return;
+    }
     const file = event.target.files?.[0];
     if (!file) return;
     if (!/\.(pdf|doc|docx)$/i.test(file.name)) {
       setMarketplaceUploadMessage('Please select a PDF, DOC or DOCX file.');
       return;
     }
-    setMarketplaceDraftFile(file);
+       setMarketplaceDraftFile(file);
+       setMarketplaceDraftPreviewUrl('');
     setMarketplaceUploadMessage('');
   };
 
-  const marketplaceSubmitDraft = () => {
+   const marketplaceSubmitDraft = async () => {
+     if (!requirementId) {
+       setMarketplaceUploadMessage('Select a project before submitting the draft.');
+       setMarketplaceSubmitConfirmation(false);
+       return;
+     }
+     if (marketplaceDraftRevisions.length >= marketplaceRevisionLimit + 1) {
+      setMarketplaceUploadMessage(`The revision limit of ${marketplaceRevisionLimit} has been reached.`);
+      setMarketplaceSubmitConfirmation(false);
+      return;
+    }
     if (!marketplaceDraftFile) {
       setMarketplaceUploadMessage('Select a completed draft before submitting.');
       return;
     }
-    fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/draft`, {
+    if (!marketplaceSubmitConfirmation) {
+      setMarketplaceSubmitConfirmation(true);
+      return;
+    }
+    setMarketplaceSubmitConfirmation(false);
+    const fileData = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(marketplaceDraftFile);
+    });
+    const submitRevision = (result) => {
+      const revisionNumber = Number(result.revision_number) || marketplaceDraftRevisions.length + 1;
+      setMarketplaceDraftRevisions((current) => [...current, { id: `local-${Date.now()}`, file_name: marketplaceDraftFile.name, file_type: marketplaceDraftFile.type, file_data: fileData, dataUrl: fileData, revision_number: revisionNumber, created_at: new Date().toISOString() }]);
+      setMarketplaceSubmittedDraft(marketplaceDraftFile);
+       setMarketplaceUploadMessage(`${revisionNumber > 1 ? `Revision ${revisionNumber - 1}` : 'Initial draft'} submitted successfully. It is now the latest draft.`);
+    };
+    if (!Number.isInteger(Number(requirementId))) {
+      const localRevision = { id: `local-${Date.now()}`, requirement_id: requirementId, file_name: marketplaceDraftFile.name, file_type: marketplaceDraftFile.type, file_data: fileData, dataUrl: fileData, revision_number: marketplaceDraftRevisions.length + 1, created_at: new Date().toISOString() };
+      Marketplace_SaveLocalDraft(requirementId, localRevision);
+      submitRevision(localRevision);
+      Marketplace_SaveLocalNotification({
+        id: `local-draft-${requirementId}-${Date.now()}`,
+        requirement_id: requirementId,
+        type: 'draft_completed',
+        title: 'Draft Completed',
+        message: `The draft for ${requestTitle || 'the legal draft'} has been submitted.`,
+        is_read: 0,
+        created_at: new Date().toISOString(),
+      });
+      return;
+    }
+     fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/draft`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('authToken') || ''}`,
+         Authorization: `Bearer ${sessionStorage.getItem('authToken') || localStorage.getItem('authToken') || ''}`,
       },
-      body: JSON.stringify({ fileName: marketplaceDraftFile.name }),
+         body: JSON.stringify({ fileName: marketplaceDraftFile.name || 'completed-draft', fileType: marketplaceDraftFile.type || 'application/octet-stream', fileData }),
     }).then(async (response) => {
       const result = await Marketplace_ReadResponse(response);
       if (!response.ok) throw new Error(result.message || 'Unable to submit the draft.');
-      setMarketplaceUploadMessage(`${marketplaceDraftFile.name} submitted successfully.`);
+      submitRevision(result);
     }).catch((error) => setMarketplaceUploadMessage(error.message));
   };
 
-  const marketplaceStartWorking = () => {
-    fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/events`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
-      body: JSON.stringify({ event: 'started_working' }),
-    }).then(async (response) => {
-      const result = await Marketplace_ReadResponse(response);
-      if (!response.ok) throw new Error(result.message || 'Unable to start work.');
-      setMarketplaceWorkMessage('Work started. This request is now visible in Work.');
-    }).catch((error) => setMarketplaceWorkMessage(error.message));
+  const marketplaceOpenDraftPreview = () => {
+    const previewableDraft = marketplaceSubmittedDraft || marketplaceDraftFile;
+    if (!previewableDraft || typeof previewableDraft.arrayBuffer !== 'function') {
+      setMarketplaceUploadMessage('This draft file is not available for preview in the current session.');
+      return;
+    }
+    try {
+      setMarketplaceDraftPreviewUrl(`${window.URL.createObjectURL(previewableDraft)}#toolbar=0&navpanes=0&scrollbar=0&view=FitH`);
+    } catch (error) {
+      setMarketplaceUploadMessage('Unable to open this draft preview. Please upload the file again.');
+    }
   };
 
+  const marketplaceCloseDraftPreview = () => {
+    if (marketplaceDraftPreviewUrl) window.URL.revokeObjectURL(marketplaceDraftPreviewUrl.split('#')[0]);
+    setMarketplaceDraftPreviewUrl('');
+  };
   const marketplaceSubmitRequestBid = () => {
     const requirement = marketplacePublishedRequirements.find((item) => item.id === marketplaceRequestBidId);
     if (!requirement) return;
@@ -507,13 +1371,16 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('authToken') || ''}`,
+        Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}`,
       },
       body: JSON.stringify({ amount: Number(marketplaceRequestBidAmount) }),
     }).then(async (response) => {
       const result = await Marketplace_ReadResponse(response);
       if (!response.ok) throw new Error(result.message || 'Unable to submit the bid.');
-      setMarketplacePublishedRequirements((current) => current.filter((item) => item.id !== requirement.id));
+        const sharedBidIds = JSON.parse(localStorage.getItem('marketplaceSharedBidIds') || '[]');
+        if (!sharedBidIds.includes(requirement.id)) localStorage.setItem('marketplaceSharedBidIds', JSON.stringify([...sharedBidIds, requirement.id]));
+        const sharedBidAmounts = { ...JSON.parse(localStorage.getItem('marketplaceSharedBidAmounts') || '{}'), [requirement.id]: Number(marketplaceRequestBidAmount) };
+        localStorage.setItem('marketplaceSharedBidAmounts', JSON.stringify(sharedBidAmounts));
       setMarketplaceRequestBidConfirmation(false);
       setMarketplaceRequestBidId(null);
       setMarketplaceRequestBidAmount('');
@@ -522,45 +1389,64 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
       setMarketplaceUploadMessage(error.message);
     });
   };
-
+  const marketplaceIsPdfPreview = Boolean(marketplacePreviewDraft?.name?.toLowerCase().endsWith('.pdf'));
+  if (marketplaceWorkspaceTab === 'bids') {
+    return <Marketplace_AdvocateQuotes requestTitle={requestTitle} initialRequirement={marketplaceSelectedRequest} hasBids={hasBids} onConfirmPay={onConfirmPay} onWorkspace={() => setMarketplaceWorkspaceTab('upload')} onDraftRequest={() => setMarketplaceWorkspaceTab('request')} onNeedDraft={onNeedDraft} onAssignments={onAssignments} onBack={onBack} activeTopTab="workspace" />;
+  }
   return (
-    <div className="marketplace_workspace_page">
-      <div className="marketplace_quotes_topbar"><button type="button" onClick={onBack}>← Back to Order Tracking</button><div><button type="button" onClick={onNeedDraft}>Need a Legal Draft</button><button type="button" onClick={onAssignments}>My Assignments</button><button className="marketplace_quotes_tab_active" type="button">Workspace</button></div></div>
-      <h1>Advocate Workspace</h1>
-      <p className="marketplace_workspace_subtitle">Collaborate with your advocate on JB-LM-20261008-001.</p>
-       <div className="marketplace_workspace_advocate"><strong>PS</strong><div><h2>Adv. Priya Sharma <em><span aria-hidden="true">✓</span> Verified Advocate</em></h2><p>Commercial &amp; Corporate Law</p></div><span><small>ORDER</small><b>{requestTitle || 'Commercial Lease Agreement'}</b><mark>Draft Status: In Progress</mark></span></div>
-       {marketplaceIsAdvocate && requirementId && <div><button type="button" onClick={marketplaceStartWorking}>Start Working</button>{marketplaceWorkMessage && <small>{marketplaceWorkMessage}</small>}</div>}
-      <div className="marketplace_workspace_tabs"><button className={marketplaceWorkspaceTab === 'upload' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceWorkspaceTab('upload'); marketplaceUploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Upload a Draft</button><button className={marketplaceWorkspaceTab === 'request' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceWorkspaceTab('request'); marketplaceRequestSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Draft Request</button><button type="button" onClick={onReviewBids}>Review &amp; Accept Bids</button></div>
+    <div className={`marketplace_workspace_page${marketplaceWorkspaceTab === 'bids' ? ' marketplace_workspace_page_bids' : ''}${marketplaceIsAdvocate ? '' : ' marketplace_workspace_requester'}`}>
+      {marketplaceUploadMessage && <div className="marketplace_publish_confirmation" role="status">{marketplaceUploadMessage}</div>}
+      {marketplaceSubmitConfirmation && <div className="marketplace_preview_backdrop" role="presentation"><div className="marketplace_preview_modal marketplace_submit_confirmation" role="dialog" aria-modal="true" aria-labelledby="marketplace_submit_confirmation_title"><h2 id="marketplace_submit_confirmation_title">Confirm draft submission</h2><p>This draft will be submitted to the customer. Please verify the document before continuing.</p><div><button type="button" onClick={() => setMarketplaceSubmitConfirmation(false)}>Cancel</button><button type="button" onClick={marketplaceSubmitDraft}>Confirm &amp; Submit</button></div></div></div>}
+       <div className="marketplace_quotes_topbar"><button type="button" onClick={onBack}>← Back to Marketplace</button><div><button type="button" onClick={onNeedDraft}>Need a Legal Draft</button><button type="button" onClick={onAssignments}>My Posts</button><button className="marketplace_quotes_tab_active" type="button">Workspace</button></div></div>
+          {marketplaceWorkspaceTab === 'upload' && <><h1>Advocate Workspace</h1><p className="marketplace_workspace_subtitle">Collaborate with your advocate on JB-LM-20261008-001.</p><div className="marketplace_workspace_advocate"><strong>DA</strong><div><h2>Demo Advocate <em><span aria-hidden="true">✓</span> Verified Advocate</em></h2><p>Commercial &amp; Corporate Law</p></div><span><small>ORDER</small><b>{marketplaceDisplayRequestTitle}</b><mark>Draft Status: In Progress</mark></span></div></>}
+        {marketplaceWorkspaceTab === 'bids' && <Marketplace_AdvocateQuotes requestTitle={requestTitle} hasBids={hasBids} onConfirmPay={onConfirmPay} onWorkspace={() => setMarketplaceWorkspaceTab('bids')} onDraftRequest={() => setMarketplaceWorkspaceTab('request')} onNeedDraft={onNeedDraft} onAssignments={() => setMarketplaceWorkspaceTab('bids')} onBack={onBack} embedded />}
+        <div className="marketplace_workspace_tabs"><button className={marketplaceWorkspaceTab === 'upload' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); setMarketplaceWorkspaceTab('upload'); marketplaceUploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Upload a Draft</button><button className={marketplaceWorkspaceTab === 'request' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); setMarketplaceWorkspaceTab('request'); marketplaceRequestSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Draft Request</button><button className={marketplaceWorkspaceTab === 'bids' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); setMarketplaceWorkspaceTab('bids'); }}>Review &amp; Accept Bids</button></div>
        {marketplaceRequestAvailable || marketplaceWorkspaceTab === 'upload' ? <><div ref={marketplaceRequestSectionRef} className="marketplace_workspace_summary"><span><small>REQUEST</small><b>{requestTitle || 'Commercial Lease Agreement'}</b></span><span><small>REQUIRED BY</small><b>15 Oct 2026</b></span><button type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.2571 10.962C21.7311 11.582 21.7311 12.419 21.2571 13.038C19.7641 14.987 16.1821 19 12.0001 19C7.81806 19 4.23606 14.987 2.74306 13.038C2.51211 12.7413 2.38672 12.376 2.74306 10.962C4.23606 9.013 7.81806 5 12.0001 5C16.1821 5 19.7641 9.013 21.2571 10.962Z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="white"/><path d="M15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C12 9 15 10.3431 15 12Z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="white"/></svg> View</button></div>
-      <section className="marketplace_workspace_panel marketplace_workspace_requirements"><h2>Client Requirements</h2><div><p><b>Document Type</b><br />Commercial Legal Agreement</p><p><b>Client Brief</b><br />Lorem ipsum dolor sit amet, consectetur adipiscing elit. Phasellus ut sapien tincidunt, gravida neque sit amet, mattis sapien. Vivamus tortor arcu, consectetur nec maximus et, imperdiet eu magna.</p><div className="marketplace_workspace_requirement_meta"><p><b>Jurisdiction</b><br />Tamil Nadu ,India</p><p><b>15 Oct 2026</b><br />Required by</p></div></div></section>
-       {marketplaceIsAdvocate && requirementId && <Marketplace_AdvocateMessages requirementId={requirementId} />}
-       <section className="marketplace_workspace_panel"><h2>↗ Posted Documents</h2><div className="marketplace_workspace_documents"><span>File Name</span><span>Size</span><span>Uploaded On</span><span>Actions</span><span>Property Details.PDF</span><span>2.4 MB</span><span>08 Oct 2026</span><button type="button">Preview</button><span>Property Details.PDF</span><span>2.4 MB</span><span>08 Oct 2026</span><button type="button">Preview</button><span>Property Details.PDF</span><span>2.4 MB</span><span>08 Oct 2026</span><button type="button">Preview</button></div></section>
+         <Marketplace_RevisionHistory revisions={marketplaceDraftRevisions} revisionLimit={marketplaceRevisionLimit} requested={marketplaceRevisionRequested || marketplaceDraftRevisions.length > 0} pendingRevision={marketplacePendingRevision} onUpload={() => marketplaceDraftInputRef.current?.click()} onView={marketplaceOpenRevisionPreview} />
+        <section className="marketplace_workspace_panel marketplace_workspace_requirements"><h2>Client Requirements</h2><div><p><b>Document Type</b><br />{marketplaceDisplayRequestTitle || 'Legal Draft'}</p><p><b>Client Brief</b><br />{marketplaceSelectedRequest?.description || 'No client brief was provided for this project.'}</p><div className="marketplace_workspace_requirement_meta"><p><b>Jurisdiction</b><br />{marketplaceSelectedRequest?.jurisdiction || 'Not specified'}</p><p><b>{marketplaceSelectedRequest?.required_by || 'Required by'}</b><br />Required by</p></div></div></section>
+        {marketplaceIsAdvocate && requirementId && <Marketplace_AdvocateMessages requirementId={requirementId} />}
+        {marketplaceDraftPreviewUrl && marketplacePreviewDraft && <section className="marketplace_workspace_draft_preview"><header><span>▧</span><div><strong>{marketplacePreviewDraft.name}</strong><small>{Marketplace_FormatFileSize(marketplacePreviewDraft.size)} · Uploaded just now</small></div></header><div className="marketplace_workspace_draft_preview_body"><aside><div className="marketplace_workspace_page_thumb"><i /><i /><i /><i /><i /></div><small>Page 1</small><div className="marketplace_workspace_page_thumb"><i /><i /><i /><i /><i /></div><small>Page 2</small><div className="marketplace_workspace_page_thumb"><i /><i /><i /><i /><i /></div><small>Page 3</small></aside><div className="marketplace_workspace_draft_document">{marketplaceIsPdfPreview ? <iframe title={marketplacePreviewDraft.name} src={marketplaceDraftPreviewUrl} /> : <div><strong>Preview unavailable</strong><p>Browser preview is available for PDF files.</p><a href={marketplaceDraftPreviewUrl} download={marketplacePreviewDraft.name}>Download document</a></div>}</div></div></section>}
+       <section className="marketplace_workspace_panel"><h2>↗ Posted Documents</h2><div className="marketplace_workspace_documents"><span>File Name</span><span>Size</span><span>Uploaded On</span><span>Actions</span>{marketplaceSubmittedDraft && <><span>{marketplaceSubmittedDraft.name}</span><span>{Marketplace_FormatFileSize(marketplaceSubmittedDraft.size)}</span><span>Just now</span><button type="button" onClick={marketplaceOpenDraftPreview}>View</button></>}<span>Property Details.PDF</span><span>2.4 MB</span><span>08 Oct 2026</span><button type="button">Preview</button><span>Property Details.PDF</span><span>2.4 MB</span><span>08 Oct 2026</span><button type="button">Preview</button><span>Property Details.PDF</span><span>2.4 MB</span><span>08 Oct 2026</span><button type="button">Preview</button></div></section>
       <section ref={marketplaceUploadSectionRef} className="marketplace_workspace_panel marketplace_workspace_upload"><h2>⌕ Upload Completed Draft</h2><button type="button" onClick={() => marketplaceDraftInputRef.current?.click()}><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8.09839 7.17198C8.0867 7.15704 8.07176 7.14496 8.05471 7.13665C8.03765 7.12834 8.01893 7.12402 7.99996 7.12402C7.98098 7.12402 7.96226 7.12834 7.94521 7.13665C7.92815 7.14496 7.91321 7.15704 7.90152 7.17198L6.15152 9.38605C6.13709 9.40447 6.12814 9.42658 6.13765 9.51764C6.14792 9.53867 6.16389 9.55638 6.18375 9.56875C6.20361 9.58112 6.22656 9.58766 6.24996 9.58761H7.40464V13.3751C7.40464 13.4439 7.46089 13.5001 7.52964 13.5001H8.46714C8.53589 13.5001 8.59214 13.4439 8.59214 13.3751V9.58917H9.74996C9.85464 9.58917 9.91246 9.46886 9.84839 9.38761L8.09839 7.17198Z" fill="#5F5D58"/><path d="M12.6781 5.72969C11.9625 3.84219 10.1391 2.5 8.00313 2.5C5.86719 2.5 4.04375 3.84063 3.32812 5.72813C1.98906 6.07969 1 7.3 1 8.75C1 10.4766 2.39844 11.875 4.12344 11.875H4.75C4.81875 11.875 4.875 11.8188 4.875 11.75V10.8125C4.875 10.7437 4.81875 10.6875 4.75 10.6875H4.12344C3.59687 10.6875 3.10156 10.4781 2.73281 10.0984C2.36562 9.72031 2.17031 9.21094 2.1875 8.68281C2.20156 8.27031 2.34219 7.88281 2.59687 7.55625C2.85781 7.22344 3.22344 6.98125 3.62969 6.87344L4.22188 6.71875L4.43906 6.14687C4.57344 5.79062 4.76094 5.45781 4.99687 5.15625C5.2298 4.85736 5.50571 4.59461 5.81563 4.37656C6.45781 3.925 7.21406 3.68594 8.00313 3.68594C8.79219 3.68594 9.54844 3.925 10.1906 4.37656C10.5016 4.59531 10.7766 4.85781 11.0094 5.15625C11.2453 5.45781 11.4328 5.79219 11.5672 6.14687L11.7828 6.71719L12.3734 6.87344C13.2203 7.10156 13.8125 7.87187 13.8125 8.75C13.8125 9.26719 13.6109 9.75469 13.2453 10.1203C13.066 10.3007 12.8527 10.4437 12.6178 10.541C12.3828 10.6384 12.1309 10.6882 11.8766 10.6875H11.25C11.1812 10.6875 11.125 10.7437 11.125 10.8125V11.75C11.125 11.8188 11.1812 11.875 11.25 11.875H11.8766C13.6016 11.875 15 10.4766 15 8.75C15 7.30156 14.0141 6.08281 12.6781 5.72969Z" fill="#5F5D58"/></svg><span>Drag Your Completed Draft Here or <b>Browse Files</b></span><small>Accepted Format DOC,DOCX,PDF <i>|</i> Max File Size : 25 MB</small></button><input ref={marketplaceDraftInputRef} type="file" accept=".pdf,.doc,.docx" onChange={marketplaceSelectDraft} />{marketplaceDraftFile && <p>{marketplaceDraftFile.name}</p>}{marketplaceUploadMessage && <small className="marketplace_upload_message">{marketplaceUploadMessage}</small>}</section>
         <button className="marketplace_workspace_submit" type="button" onClick={marketplaceSubmitDraft}>Upload &amp; Submit</button></> : marketplacePublishedRequirements.length ? <Marketplace_DraftRequestCards requirements={marketplacePublishedRequirements} bidId={marketplaceRequestBidId} bidAmount={marketplaceRequestBidAmount} onStartBid={(id) => { setMarketplaceRequestBidId(id); setMarketplaceRequestBidAmount(''); }} onAmountChange={setMarketplaceRequestBidAmount} onBidEnter={(event) => { if (event.key === 'Enter' && Number(marketplaceRequestBidAmount) > 0) setMarketplaceRequestBidConfirmation(true); }} onViewDetails={setMarketplaceRequestPreview} /> : <div className="marketplace_workspace_empty"><strong>No draft request selected</strong><p>Published draft requests from other users appear here for you to review and bid on.</p><button type="button" onClick={onReviewBids}>Review Draft Requests</button></div>}
-       {marketplaceRequestBidConfirmation && <div className="marketplace_preview_backdrop" role="presentation"><div className="marketplace_preview_modal marketplace_bid_confirmation" role="dialog" aria-modal="true"><h2>Confirm your bid</h2><p>₹{marketplaceRequestBidAmount} will be submitted as your bid to the customer.</p><div><button type="button" onClick={() => setMarketplaceRequestBidConfirmation(false)}>No</button><button type="button" onClick={marketplaceSubmitRequestBid}>Yes</button></div></div></div>}
-       {marketplaceRequestPreview && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplaceRequestPreview(null)}><div className="marketplace_preview_modal marketplace_requirement_preview" role="dialog" aria-modal="true" aria-labelledby="workspace_requirement_preview_title" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={() => setMarketplaceRequestPreview(null)}>×</button><div className="marketplace_review_card_heading"><span>REQUEST DETAILS</span></div><h2 id="workspace_requirement_preview_title">{marketplaceRequestPreview.title}</h2><p>{marketplaceRequestPreview.description || 'No description provided.'}</p><div className="marketplace_requirement_preview_columns"><section><span>DELIVERY</span><p><b>Required By</b><strong>{marketplaceRequestPreview.required_by || 'Not specified'}</strong></p><p><b>Preferred Delivery</b><strong>{marketplaceRequestPreview.delivery_time || 'Not specified'}</strong></p></section><section><span>DELIVERABLES &amp; REVISIONS</span><p><b>Formats</b><strong>DOC + PDF</strong></p><p><b>Revision allowance</b><strong>2 Revisions</strong></p></section></div><section><span>ADDITIONAL REQUIREMENTS</span><p>{marketplaceRequestPreview.notes || 'No additional requirements provided.'}</p></section><section><span>SUPPORTING DOCUMENTS</span><p>No supporting documents listed.</p></section></div></div>}
-    </div>
-  );
-}
+        {marketplaceRequestBidConfirmation && <div className="marketplace_preview_backdrop" role="presentation"><div className="marketplace_preview_modal marketplace_bid_confirmation" role="dialog" aria-modal="true"><h2>Confirm your bid</h2><p>₹{marketplaceRequestBidAmount} will be submitted as your bid to the customer.</p><div><button type="button" onClick={() => setMarketplaceRequestBidConfirmation(false)}>No</button><button type="button" onClick={marketplaceSubmitRequestBid}>Yes</button></div></div></div>}
+        {marketplaceRequestPreview && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplaceRequestPreview(null)}><div className="marketplace_preview_modal marketplace_requirement_preview" role="dialog" aria-modal="true" aria-labelledby="workspace_requirement_preview_title" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={() => setMarketplaceRequestPreview(null)}>×</button><div className="marketplace_review_card_heading"><span>REQUEST DETAILS</span></div><h2 id="workspace_requirement_preview_title">{marketplaceRequestPreview.title}</h2><p>{marketplaceRequestPreview.description || 'No description provided.'}</p><div className="marketplace_requirement_preview_columns"><section><span>DELIVERY</span><p><b>Required By</b><strong>{marketplaceRequestPreview.required_by || 'Not specified'}</strong></p><p><b>Preferred Delivery</b><strong>{marketplaceRequestPreview.delivery_time || 'Not specified'}</strong></p></section><section><span>DELIVERABLES &amp; REVISIONS</span><p><b>Formats</b><strong>DOC + PDF</strong></p><p><b>Revision allowance</b><strong>2 Revisions</strong></p></section></div><section><span>ADDITIONAL REQUIREMENTS</span><p>{marketplaceRequestPreview.notes || 'No additional requirements provided.'}</p></section><section><span>SUPPORTING DOCUMENTS</span><Marketplace_RequirementFiles files={marketplaceRequestPreview.files} /></section></div></div>}
+        {marketplaceRevisionDocumentPreview && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplaceRevisionDocumentPreview(null)}><div className="marketplace_preview_modal marketplace_document_preview" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={() => setMarketplaceRevisionDocumentPreview(null)}>×</button><h2>{marketplaceRevisionDocumentPreview.name}</h2>{marketplaceRevisionDocumentPreview.source ? (/\.pdf($|\?)/i.test(marketplaceRevisionDocumentPreview.name) || String(marketplaceRevisionDocumentPreview.source).startsWith('data:application/pdf') ? <iframe title={marketplaceRevisionDocumentPreview.name} src={marketplaceRevisionDocumentPreview.source} /> : <div className="marketplace_document_preview_fallback"><p>Preview is unavailable for this file type.</p><a href={marketplaceRevisionDocumentPreview.source} download={marketplaceRevisionDocumentPreview.name}>Download document</a></div>) : <div className="marketplace_document_preview_fallback"><p>The document content is not available in this session.</p><strong>{marketplaceRevisionDocumentPreview.name}</strong></div>}</div></div>}
+        {marketplaceDraftPreviewUrl && marketplacePreviewDraft && <div className="marketplace_preview_backdrop" role="presentation" onClick={marketplaceCloseDraftPreview}><div className="marketplace_preview_modal marketplace_document_preview" role="dialog" aria-modal="true" aria-labelledby="marketplace_document_preview_title" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={marketplaceCloseDraftPreview}>×</button><h2 id="marketplace_document_preview_title">{marketplacePreviewDraft.name}</h2>{marketplaceIsPdfPreview ? <iframe title={marketplacePreviewDraft.name} src={marketplaceDraftPreviewUrl} /> : <div className="marketplace_document_preview_fallback"><p>Browser preview is available for PDF files. Download this document to open it.</p><a href={marketplaceDraftPreviewUrl} download={marketplacePreviewDraft.name}>Download document</a></div>}</div></div>}
+     </div>
+   );
+ }
 
-function Marketplace_Notifications({ onBack, onOpen }) {
-  const [marketplaceNotifications, setMarketplaceNotifications] = useState(Marketplace_ReadLocalNotifications);
-  const [marketplaceNotificationError, setMarketplaceNotificationError] = useState('');
+  function Marketplace_Notifications({ onBack, onOpen, onUnreadChange }) {
+   const [marketplaceNotifications, setMarketplaceNotifications] = useState(() => Marketplace_ReadLocalNotifications().filter((notification) => !Marketplace_ReadHiddenNotificationIds().includes(String(notification.id))));
+   const [marketplaceNotificationError, setMarketplaceNotificationError] = useState('');
+   const [marketplaceNotificationSelectionMode, setMarketplaceNotificationSelectionMode] = useState(false);
+   const [marketplaceSelectedNotificationIds, setMarketplaceSelectedNotificationIds] = useState([]);
+   const [marketplaceDeleteConfirmation, setMarketplaceDeleteConfirmation] = useState(false);
+   const [marketplaceNotificationPreview, setMarketplaceNotificationPreview] = useState(null);
 
-  useEffect(() => {
-    fetch(`${config.apiBaseUrl}/marketplace/notifications`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
-    })
+   useEffect(() => {
+     const loadNotifications = () => fetch(`${config.apiBaseUrl}/marketplace/notifications`, {
+       headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
+     })
       .then(async (response) => {
         const result = await Marketplace_ReadResponse(response);
         if (!response.ok) throw new Error(result.message || 'Unable to load notifications.');
-        const serverNotifications = Array.isArray(result) ? result : result.value || result.data || [];
-        const localNotifications = Marketplace_ReadLocalNotifications();
+         const hiddenNotificationIds = new Set(Marketplace_ReadHiddenNotificationIds());
+         const serverNotifications = (Array.isArray(result) ? result : result.value || result.data || []).filter((notification) => !hiddenNotificationIds.has(String(notification.id)) && notification.is_read !== 1 && notification.is_read !== true && notification.read !== true);
+         const localNotifications = Marketplace_ReadLocalNotifications().filter((notification) => !hiddenNotificationIds.has(String(notification.id)) && notification.is_read !== 1 && notification.is_read !== true && notification.read !== true);
         const mergedNotifications = [...localNotifications, ...serverNotifications].filter((notification, index, all) => all.findIndex((item) => String(item.id) === String(notification.id)) === index);
         setMarketplaceNotifications(mergedNotifications);
       })
       .catch((error) => setMarketplaceNotificationError(error.message));
-  }, []);
+     loadNotifications();
+     const refreshTimer = window.setInterval(loadNotifications, 5000);
+     window.addEventListener('focus', loadNotifications);
+     return () => {
+       window.clearInterval(refreshTimer);
+       window.removeEventListener('focus', loadNotifications);
+     };
+   }, []);
 
   const marketplaceFormatNotificationDate = (createdAt) => {
     const date = new Date(createdAt);
@@ -572,22 +1458,55 @@ function Marketplace_Notifications({ onBack, onOpen }) {
     return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   };
 
-  const marketplaceGroups = marketplaceNotifications.reduce((groups, notification) => {
+  const marketplaceGroups = [...marketplaceNotifications].sort((first, second) => new Date(second.created_at) - new Date(first.created_at)).reduce((groups, notification) => {
     const label = marketplaceFormatNotificationDate(notification.created_at);
     if (!groups[label]) groups[label] = [];
     groups[label].push(notification);
     return groups;
   }, {});
+  const marketplaceNotificationTone = (notification) => {
+    const type = String(notification.type || '').toLowerCase();
+    const text = `${notification.title || ''} ${notification.message || ''}`.toLowerCase();
+    if (['payment_completed', 'draft_completed', 'full_draft_completed'].includes(type) || text.includes('payment completed') || text.includes('full draft completed') || text.includes('draft completed')) return 'green';
+    if (['payment_failed', 'refund_requested', 'refund_processed', 'refund_failed'].includes(type) || text.includes('payment failed') || text.includes('refund') || text.includes('not accepted')) return 'red';
+    return 'yellow';
+  };
+   const marketplaceToggleNotificationSelection = (notificationId) => {
+     setMarketplaceSelectedNotificationIds((current) => current.includes(String(notificationId))
+       ? current.filter((id) => id !== String(notificationId))
+       : [...current, String(notificationId)]);
+   };
+
+   const marketplaceSelectNotification = (notificationId) => {
+     marketplaceToggleNotificationSelection(notificationId);
+   };
+
+   const marketplaceDeleteSelectedNotifications = async () => {
+     const selectedIds = new Set(marketplaceSelectedNotificationIds);
+     const selectedNotifications = marketplaceNotifications.filter((notification) => selectedIds.has(String(notification.id)));
+     const localNotifications = marketplaceNotifications.filter((notification) => !selectedIds.has(String(notification.id)));
+     setMarketplaceNotifications(localNotifications);
+     localStorage.setItem(Marketplace_NotificationStorageKey(), JSON.stringify(localNotifications));
+     const hiddenNotificationIds = new Set(Marketplace_ReadHiddenNotificationIds());
+     selectedNotifications.forEach((notification) => hiddenNotificationIds.add(String(notification.id)));
+     localStorage.setItem(Marketplace_HiddenNotificationStorageKey(), JSON.stringify([...hiddenNotificationIds]));
+     onUnreadChange(localNotifications.some((item) => item.is_read !== 1 && item.is_read !== true && item.read !== true));
+     setMarketplaceSelectedNotificationIds([]);
+     setMarketplaceNotificationSelectionMode(false);
+     setMarketplaceDeleteConfirmation(false);
+     setMarketplaceNotificationError('');
+   };
 
   return (
-    <div className="marketplace_notifications_page">
-      <button className="marketplace_form_back" type="button" onClick={onBack}>← Back to Marketplace</button>
-      <h1>Notifications</h1>
-      <p className="marketplace_notifications_subtitle">Stay updated with your cases, drafts and important activities.</p>
-      {marketplaceNotificationError && <div className="marketplace_upload_error">{marketplaceNotificationError}</div>}
-      {!marketplaceNotificationError && !marketplaceNotifications.length && <div className="marketplace_notifications_empty">No notifications yet.</div>}
-      {Object.entries(marketplaceGroups).map(([label, notifications]) => <section key={label} className="marketplace_notification_group"><h2>{label}</h2>{notifications.map((notification) => <article className="marketplace_notification_card" key={notification.id} role="button" tabIndex="0" onClick={() => onOpen(notification)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') onOpen(notification); }}><div className="marketplace_notification_icon">▣</div><div><h3>{notification.title}</h3><p>{notification.message}</p></div><time>{new Date(notification.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</time><span className="marketplace_notification_arrow">›</span></article>)}</section>)}
-    </div>
+     <div className="marketplace_notifications_page">
+       <button className="marketplace_form_back" type="button" onClick={onBack}>← Back to Marketplace</button>
+       <div className="marketplace_notifications_heading"><div><h1>Notifications</h1><p className="marketplace_notifications_subtitle">Stay updated with your cases, drafts and important activities.</p></div><div className="marketplace_notifications_actions">{marketplaceNotificationSelectionMode && <button type="button" className="marketplace_notification_cancel" onClick={() => { setMarketplaceNotificationSelectionMode(false); setMarketplaceSelectedNotificationIds([]); }}>Cancel</button>}<button type="button" className="marketplace_notification_select" onClick={() => { if (marketplaceNotificationSelectionMode) { setMarketplaceNotificationSelectionMode(false); setMarketplaceSelectedNotificationIds([]); } else setMarketplaceNotificationSelectionMode(true); }}><span>Clear</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>{marketplaceSelectedNotificationIds.length > 0 && <button type="button" className="marketplace_notification_delete" onClick={() => setMarketplaceDeleteConfirmation(true)}>Delete ({marketplaceSelectedNotificationIds.length})</button>}</div></div>
+       {marketplaceNotificationError && <div className="marketplace_upload_error"><span>{marketplaceNotificationError}</span><button type="button" aria-label="Dismiss notification error" onClick={() => setMarketplaceNotificationError('')}>×</button></div>}
+       {!marketplaceNotificationError && !marketplaceNotifications.length && <div className="marketplace_notifications_empty">No notifications yet.</div>}
+        {Object.entries(marketplaceGroups).map(([label, notifications]) => <section key={label} className="marketplace_notification_group"><h2>{label}</h2>{notifications.map((notification) => { const unread = notification.is_read !== 1 && notification.is_read !== true && notification.read !== true; const tone = marketplaceNotificationTone(notification); const selected = marketplaceSelectedNotificationIds.includes(String(notification.id)); return <article className={`marketplace_notification_card marketplace_notification_card_${tone}${unread ? ' marketplace_notification_card_unread' : ''}${selected ? ' marketplace_notification_card_selected' : ''}`} key={notification.id} role="button" tabIndex="0" onClick={() => marketplaceNotificationSelectionMode ? marketplaceSelectNotification(notification.id) : setMarketplaceNotificationPreview(notification)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); marketplaceNotificationSelectionMode ? marketplaceSelectNotification(notification.id) : setMarketplaceNotificationPreview(notification); } }}><input className={`marketplace_notification_checkbox${marketplaceNotificationSelectionMode ? ' marketplace_notification_checkbox_visible' : ''}`} type="checkbox" aria-label={`Select ${notification.title}`} checked={selected} onChange={() => marketplaceToggleNotificationSelection(notification.id)} onClick={(event) => event.stopPropagation()} /><div className="marketplace_notification_icon">▣</div><div><h3>{notification.title}</h3><p>{notification.message}</p></div><time>{new Date(notification.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}{unread && <span className="marketplace_notification_unread_dot" aria-label="Unread notification" />}</time><button className="marketplace_notification_arrow" type="button" aria-label={`Open ${notification.title}`} onClick={(event) => { event.stopPropagation(); onOpen(notification); }}>›</button></article>; })}</section>)}
+       {marketplaceNotificationPreview && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplaceNotificationPreview(null)}><div className={`marketplace_preview_modal marketplace_notification_content_modal marketplace_notification_card_${marketplaceNotificationTone(marketplaceNotificationPreview)}`} role="dialog" aria-modal="true" aria-labelledby="marketplace_notification_content_title" onClick={(event) => event.stopPropagation()}><button className="marketplace_preview_close" type="button" onClick={() => setMarketplaceNotificationPreview(null)} aria-label="Close notification">×</button><h2 id="marketplace_notification_content_title">{marketplaceNotificationPreview.title}</h2><div className="marketplace_notification_content_body">{marketplaceNotificationPreview.message}</div></div></div>}
+       {marketplaceDeleteConfirmation && <div className="marketplace_preview_backdrop" role="presentation" onClick={() => setMarketplaceDeleteConfirmation(false)}><div className="marketplace_preview_modal marketplace_notification_delete_modal" role="dialog" aria-modal="true" aria-labelledby="marketplace_notification_delete_title" onClick={(event) => event.stopPropagation()}><h2 id="marketplace_notification_delete_title">Delete notification?</h2><p>This notification will be hidden from your notifications on this device.</p><div><button type="button" onClick={() => setMarketplaceDeleteConfirmation(false)}>Cancel</button><button type="button" onClick={marketplaceDeleteSelectedNotifications}>Delete</button></div></div></div>}
+     </div>
   );
 }
 
@@ -597,6 +1516,7 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
     description: '',
     requiredBy: '',
     deliveryTime: '',
+     revisionAttempts: 2,
     notes: '',
   });
   const [marketplaceSelectedFormats, setMarketplaceSelectedFormats] = useState({ doc: false, pdf: false });
@@ -621,6 +1541,7 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
       description: 'Prepare a comprehensive commercial lease agreement covering rent, security deposit, termination, renewal, maintenance responsibilities, indemnity, dispute resolution, and applicable legal clauses.',
       requiredBy: Marketplace_FutureDate(),
       deliveryTime: '18:00',
+              revisionAttempts: 2,
       notes: 'Include a 3-year lock-in period, 5% annual rent escalation and a fit-out period of 45 days. Stamp duty to be shared equally.',
     });
     setMarketplaceSelectedFormats({ doc: true, pdf: true });
@@ -638,14 +1559,11 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
     const marketplaceDuplicateFile = marketplaceNewFiles.find((file) => marketplaceUploadedFiles.some((existingFile) => marketplaceFileKey(existingFile) === marketplaceFileKey(file)));
     const marketplaceIncomingKeys = marketplaceNewFiles.map(marketplaceFileKey);
     const marketplaceHasIncomingDuplicate = new Set(marketplaceIncomingKeys).size !== marketplaceIncomingKeys.length;
-    const marketplaceOversizedFile = marketplaceNewFiles.find((file) => file.size > Marketplace_MaxSingleUploadBytes);
 
     if (marketplaceNewFiles.length > marketplaceRemainingSlots) {
       setMarketplaceUploadError('You can upload up to 5 documents.');
     } else if (marketplaceInvalidFile) {
       setMarketplaceUploadError('Only non-empty PDF, DOC, or DOCX files are allowed.');
-    } else if (marketplaceOversizedFile) {
-      setMarketplaceUploadError('Each document must be 10 MB or smaller.');
     } else if (marketplaceDuplicateFile || marketplaceHasIncomingDuplicate) {
       setMarketplaceUploadError('The same document cannot be uploaded more than once.');
     } else if (marketplaceCurrentBytes + marketplaceIncomingBytes > Marketplace_MaxUploadBytes) {
@@ -682,7 +1600,7 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${localStorage.getItem('authToken') || ''}`,
+        Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}`,
       },
       body: JSON.stringify({ ...marketplaceFormValues, formats: marketplaceSelectedFormats, files: marketplaceUploadedFiles.map((file) => file.name), fileMetadata: marketplaceUploadedFiles.map((file) => ({ name: file.name, size: file.size, type: file.type })) }),
     });
@@ -711,6 +1629,12 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
   };
 
   const marketplaceSaveWholeEdit = () => {
+    const validationErrors = marketplaceValidateForm();
+    if (validationErrors.length) {
+      setMarketplaceFormErrors(validationErrors);
+      return;
+    }
+    setMarketplaceFormErrors([]);
     setMarketplaceWholeEditSnapshot(null);
     setMarketplaceIsReview(true);
   };
@@ -746,7 +1670,7 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
         <button className="marketplace_sample_link" type="button" onClick={marketplaceFillSampleRequirement}>Fill with sample requirement</button>
       </div>
 
-      {marketplaceFormErrors.length > 0 && <div className="marketplace_form_error" role="alert"><ul>{marketplaceFormErrors.map((error) => <li key={error}>{error}</li>)}</ul></div>}
+      {marketplaceFormErrors.length > 0 && <div className="marketplace_form_error" role="alert"><ul>{marketplaceFormErrors.map((error) => <li key={error}>{error}</li>)}</ul><button type="button" aria-label="Dismiss warnings" onClick={() => setMarketplaceFormErrors([])}>×</button></div>}
       <form className="marketplace_requirement_form">
         <Marketplace_FormSection
           letter="A"
@@ -781,6 +1705,18 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
 
         <Marketplace_FormSection
           letter="C"
+          title="Revision Attempts"
+          hint="Keep track of your draft revision progress."
+        >
+           <label className="marketplace_field">
+             <span>Revision Attempts</span>
+               <input type="number" min="2" max="2" value={marketplaceFormValues.revisionAttempts} onChange={() => marketplaceUpdateField('revisionAttempts', 2)} />
+              <small>Each draft includes exactly 2 revision attempts for requested changes.</small>
+           </label>
+        </Marketplace_FormSection>
+
+        <Marketplace_FormSection
+          letter="D"
           title="Deliverables"
           hint="File formats you want to receive."
         >
@@ -791,7 +1727,7 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
         </Marketplace_FormSection>
 
         <Marketplace_FormSection
-          letter="F"
+          letter="E"
           title="Additional Requirements"
           hint="Optional instructions for the advocate."
         >
@@ -802,17 +1738,17 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
         </Marketplace_FormSection>
 
         <Marketplace_FormSection
-          letter="G"
+          letter="F"
           title="Supporting Documents"
           hint="Title deeds, term sheets or earlier drafts."
         >
           <div className="marketplace_upload_box">
             <Marketplace_UploadIcon />
             <b>Upload supporting documents</b>
-            <span>PDF, DOC, DOCX · max 10 MB each · Click to browse</span>
+            <span>PDF, DOC, DOCX · max 50 MB total · up to 5 documents</span>
             <input ref={marketplaceFileInputRef} className="marketplace_file_input" id="marketplace_supporting_documents" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple onChange={marketplaceHandleFileUpload} />
           </div>
-          {marketplaceUploadError && <small className="marketplace_upload_error">{marketplaceUploadError}</small>}
+          {marketplaceUploadError && <small className="marketplace_upload_error"><span>{marketplaceUploadError}</span><button type="button" aria-label="Dismiss upload error" onClick={() => setMarketplaceUploadError('')}>×</button></small>}
           {marketplaceUploadedFiles.length > 0 && (
             <div className="marketplace_uploaded_files">
                {marketplaceUploadedFiles.map((file, index) => {
@@ -833,10 +1769,37 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
       </form>
       <div className="marketplace_requirement_footer">
         <span>Step 1 of 5 · All fields except optional ones are required</span>
-        {marketplaceWholeEditSnapshot ? <div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelWholeEdit}>Cancel</button><button className="marketplace_review_button" type="button" onClick={marketplaceSaveWholeEdit}>Save changes</button></div> : <button className="marketplace_review_button" type="button" onClick={() => { const errors = marketplaceValidateForm(); if (errors.length) { setMarketplaceFormErrors(errors); return; } setMarketplaceIsReview(true); onReview(); }}>Review Requirement →</button>}
+         {marketplaceWholeEditSnapshot ? <div className="marketplace_edit_actions"><button type="button" onClick={marketplaceCancelWholeEdit}>Cancel</button><button className="marketplace_review_button" type="button" onClick={marketplaceSaveWholeEdit} disabled={marketplaceFormErrors.length > 0}>Save changes</button></div> : <button className="marketplace_review_button" type="button" onClick={() => { const errors = marketplaceValidateForm(); if (errors.length) { setMarketplaceFormErrors(errors); return; } setMarketplaceIsReview(true); onReview(); }} disabled={marketplaceFormErrors.length > 0}>Review Requirement →</button>}
       </div>
     </div>
   );
+}
+
+function Marketplace_AdminSettlementDashboard() {
+  const [marketplaceSettlementQueue, setMarketplaceSettlementQueue] = useState([]);
+  const [marketplaceSettlementMessage, setMarketplaceSettlementMessage] = useState('');
+  const [marketplaceSettlementLoading, setMarketplaceSettlementLoading] = useState(true);
+  const marketplaceLoadSettlements = () => {
+    setMarketplaceSettlementLoading(true);
+    fetch(`${config.apiBaseUrl}/marketplace/admin/settlements`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
+      .then(Marketplace_ReadResponse)
+      .then((result) => setMarketplaceSettlementQueue(Array.isArray(result) ? result : []))
+      .catch((error) => setMarketplaceSettlementMessage(error.message || 'Unable to load settlements.'))
+      .finally(() => setMarketplaceSettlementLoading(false));
+  };
+  useEffect(() => { marketplaceLoadSettlements(); }, []);
+  const marketplaceSettle = async (item, action) => {
+    const label = action === 'release' ? 'release payment' : action === 'approve_refund' ? 'approve the refund' : 'reject the refund';
+    if (!window.confirm(`Confirm ${label} for ${item.title || item.requirement?.title || 'this draft'}?`)) return;
+    try {
+      const response = await fetch(`${config.apiBaseUrl}/marketplace/admin/settlements/${item.requirement_id}/action`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` }, body: JSON.stringify({ action, confirmed: true }) });
+      const result = await Marketplace_ReadResponse(response);
+      if (!response.ok) throw new Error(result.message || 'Settlement failed.');
+      setMarketplaceSettlementMessage(result.message);
+      marketplaceLoadSettlements();
+    } catch (error) { setMarketplaceSettlementMessage(error.message); }
+  };
+  return <div className="marketplace_admin_settlement_page"><header><h1>Marketplace Settlement</h1><p>Review completed drafts and manually release payments or process refunds.</p><button type="button" onClick={marketplaceLoadSettlements}>Refresh</button></header>{marketplaceSettlementMessage && <div className="marketplace_publish_confirmation" role="status">{marketplaceSettlementMessage}</div>}{marketplaceSettlementLoading ? <p>Loading settlement queue...</p> : marketplaceSettlementQueue.length ? <div className="marketplace_admin_settlement_list">{marketplaceSettlementQueue.map((item) => { const title = item.title || item.requirement?.title || 'Legal Draft'; const refundPending = Boolean(item.refund_request_id || item.refund_request); return <article key={item.id}><div><small>{item.requirement_status || item.requirement?.status || 'Awaiting settlement'}</small><h2>{title}</h2><p>Gross: ₹{Number(item.gross_amount || 0).toFixed(2)} · Advocate: ₹{Number(item.gross_amount || 0) * (refundPending ? 0.6 : 0.8).toFixed(2)} · {refundPending ? 'Refund requested' : 'Client accepted'}</p></div><div>{refundPending ? <><button type="button" onClick={() => marketplaceSettle(item, 'approve_refund')}>Approve Refund</button><button type="button" onClick={() => marketplaceSettle(item, 'reject_refund')}>Reject Refund</button></> : <button type="button" onClick={() => marketplaceSettle(item, 'release')}>Release Payment</button>}</div></article>; })}</div> : <div className="marketplace_workspace_empty"><strong>No drafts awaiting settlement</strong><p>Completed drafts and refund requests will appear here.</p></div>}</div>;
 }
 
 /**
@@ -846,18 +1809,64 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
  */
 export default function Marketplace() {
   const navigate = useNavigate();
-  const [marketplaceView, setMarketplaceView] = useState(() => ['workspace', 'quotes', 'posts', 'post-details', 'notifications'].includes(sessionStorage.getItem('marketplaceView')) ? sessionStorage.getItem('marketplaceView') : 'marketplace');
+  const marketplaceInitialView = new URLSearchParams(window.location.search).get('view');
+  const [marketplaceView, setMarketplaceView] = useState(marketplaceInitialView === 'posts' ? 'posts' : marketplaceInitialView === 'workspace' ? 'workspace' : marketplaceInitialView === 'requirement' ? 'requirement' : marketplaceInitialView === 'quotes' ? 'quotes' : 'marketplace');
   const [marketplaceSelectedPost, setMarketplaceSelectedPost] = useState(null);
   const [marketplacePostedTitle, setMarketplacePostedTitle] = useState(() => sessionStorage.getItem('marketplacePostedTitle') || '');
   const [marketplacePostedRequirementId, setMarketplacePostedRequirementId] = useState(() => sessionStorage.getItem('marketplacePostedRequirementId') || null);
+   const [marketplaceSelectedWorkspaceRequest, setMarketplaceSelectedWorkspaceRequest] = useState(() => Marketplace_ReadSessionJson('marketplaceBiddingSession'));
   const [marketplaceHasBids, setMarketplaceHasBids] = useState(true);
-  const [marketplacePaymentQuote, setMarketplacePaymentQuote] = useState(null);
+  const [marketplaceRemainingRevisions, setMarketplaceRemainingRevisions] = useState(2);
+   const [marketplacePaymentQuote, setMarketplacePaymentQuote] = useState(() => new URLSearchParams(window.location.search).get('paymentRetry') === '1' ? Marketplace_ReadSessionJson('marketplacePendingPaymentQuote') : null);
   const [marketplaceWorkspaceTab, setMarketplaceWorkspaceTab] = useState('upload');
+  const [marketplaceSearchOpen, setMarketplaceSearchOpen] = useState(false);
+  const [marketplaceSearchQuery, setMarketplaceSearchQuery] = useState('');
+  const [marketplaceHasUnreadNotifications, setMarketplaceHasUnreadNotifications] = useState(false);
   useEffect(() => {
+    const requestedView = new URLSearchParams(window.location.search).get('view');
+     if (requestedView === 'posts' || requestedView === 'workspace' || requestedView === 'requirement' || requestedView === 'quotes') setMarketplaceView(requestedView);
     sessionStorage.setItem('marketplaceView', marketplaceView);
     if (marketplacePostedTitle) sessionStorage.setItem('marketplacePostedTitle', marketplacePostedTitle);
     if (marketplacePostedRequirementId) sessionStorage.setItem('marketplacePostedRequirementId', marketplacePostedRequirementId);
-  }, [marketplaceView, marketplacePostedTitle, marketplacePostedRequirementId]);
+   }, [marketplaceView, marketplacePostedTitle, marketplacePostedRequirementId]);
+  useEffect(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const textNodes = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+      textNodes.forEach((node) => {
+        if (node.nodeValue.includes('My Assignments')) node.nodeValue = node.nodeValue.replace('My Assignments', 'My Posts');
+        if (node.nodeValue.includes('Back to Order Tracking')) node.nodeValue = node.nodeValue.replace('Back to Order Tracking', 'Back to Marketplace');
+      });
+  }, [marketplaceView, marketplaceWorkspaceTab]);
+   useEffect(() => {
+     const loadUnreadNotifications = () => {
+       const localNotifications = Marketplace_ReadLocalNotifications();
+       setMarketplaceHasUnreadNotifications(localNotifications.some((notification) => notification.is_read !== 1 && notification.is_read !== true && notification.read !== true));
+       return fetch(`${config.apiBaseUrl}/marketplace/notifications`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } })
+       .then(Marketplace_ReadResponse)
+       .then((result) => {
+         const notifications = Array.isArray(result) ? result : result.value || result.data || [];
+         setMarketplaceHasUnreadNotifications(localNotifications.some((notification) => notification.is_read !== 1 && notification.is_read !== true && notification.read !== true) || notifications.some((notification) => notification.is_read !== 1 && notification.is_read !== true && notification.read !== true));
+       })
+       .catch(() => {});
+     };
+     loadUnreadNotifications();
+     const refreshTimer = window.setInterval(loadUnreadNotifications, 5000);
+     window.addEventListener('focus', loadUnreadNotifications);
+     return () => {
+       window.clearInterval(refreshTimer);
+       window.removeEventListener('focus', loadUnreadNotifications);
+     };
+   }, []);
+  const marketplaceIsAdmin = (() => {
+    try {
+      const token = sessionStorage.getItem('authToken');
+      return token ? JSON.parse(atob(token.split('.')[1])).role === 'admin' : false;
+    } catch (error) {
+      return false;
+    }
+  })();
+  if (marketplaceIsAdmin) return <Marketplace_AdminSettlementDashboard />;
   const marketplaceIsRequirementForm = marketplaceView === 'requirement' || marketplaceView === 'review';
   const marketplacePublishRequirement = (values, requirementId) => {
     setMarketplacePostedTitle(values.title);
@@ -872,22 +1881,148 @@ export default function Marketplace() {
       created_at: new Date().toISOString(),
     });
     setMarketplaceHasBids(false);
-    setMarketplaceView('quotes');
+    setMarketplaceWorkspaceTab('bids');
+    setMarketplaceView('workspace');
   };
   const marketplaceOpenNotification = async (notification) => {
+    const isBiddingAccepted = notification.type === 'bidding_accepted';
+    const isDraftCompleted = notification.type === 'draft_completed';
+    const isRevisionRequested = notification.type === 'revision_requested';
+    const isPaymentCompleted = notification.type === 'payment_completed';
+    const isRequirementPosted = notification.type === 'requirement_posted';
+    const isRefundNotification = ['refund_requested', 'refund_processed', 'refund_failed'].includes(notification.type);
+    const isPaymentReleased = notification.type === 'payment_released';
+    const isPaymentFailed = notification.type === 'payment_failed';
+    const isAdvocate = (() => {
+      try {
+        const token = sessionStorage.getItem('authToken');
+        return token ? JSON.parse(atob(token.split('.')[1])).role === 'advocate' : false;
+      } catch (error) {
+        return false;
+      }
+    })();
+    if (isPaymentReleased) {
+      setMarketplaceView('wallet');
+      return;
+    }
+    if (isRequirementPosted) {
+      setMarketplaceView('posts');
+      return;
+    }
+    if (isPaymentFailed) {
+      setMarketplaceHasBids(true);
+      setMarketplaceView('quotes');
+      return;
+    }
     try {
       const response = await fetch(`${config.apiBaseUrl}/marketplace/requirements/${notification.requirement_id}`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
+        headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
       });
-      const requirement = await Marketplace_ReadResponse(response);
+      const requirementResponse = await Marketplace_ReadResponse(response);
+      const requirement = requirementResponse?.value || requirementResponse?.data || requirementResponse;
       if (!response.ok) throw new Error(requirement.message);
       setMarketplacePostedTitle(requirement.title);
       setMarketplacePostedRequirementId(requirement.id);
+       if (notification.type === 'bid_received') {
+         setMarketplaceSelectedWorkspaceRequest(requirement);
+         setMarketplaceHasBids(true);
+         setMarketplaceView('quotes');
+         return;
+       }
+       if (isPaymentCompleted) {
+        if (isAdvocate) {
+          setMarketplaceSelectedWorkspaceRequest(requirement);
+          setMarketplaceWorkspaceTab('upload');
+          setMarketplaceView('workspace');
+        } else {
+          setMarketplaceSelectedPost(requirement);
+          setMarketplaceView('track-order');
+        }
+        return;
+      }
+      if (isDraftCompleted) {
+        let drafts = [];
+        try {
+          const draftsResponse = await fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirement.id}/drafts`, { headers: { Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` } });
+          const draftsResult = await Marketplace_ReadResponse(draftsResponse);
+          drafts = Array.isArray(draftsResult) ? draftsResult : [];
+        } catch (error) {
+          drafts = [];
+        }
+        const mergedDrafts = Marketplace_MergeDrafts(drafts, Marketplace_ReadLocalDrafts(requirement.id));
+        setMarketplaceSelectedPost({ ...requirement, drafts: mergedDrafts });
+        setMarketplaceRemainingRevisions(Math.max(0, 2 - Number(requirement.revision_count || 0)));
+        setMarketplaceView('draft-review');
+        return;
+      }
+      if (isBiddingAccepted) {
+        setMarketplaceSelectedWorkspaceRequest({ ...requirement, status: 'revision_requested' });
+        setMarketplaceWorkspaceTab('upload');
+        setMarketplaceView('workspace');
+        return;
+      }
+       if (isRevisionRequested) {
+        setMarketplaceSelectedWorkspaceRequest(requirement);
+        setMarketplaceWorkspaceTab('upload');
+        setMarketplaceView('workspace');
+         return;
+       }
+       if (isRefundNotification) {
+         if (isAdvocate) {
+           setMarketplaceSelectedWorkspaceRequest(requirement);
+           setMarketplaceWorkspaceTab('upload');
+           setMarketplaceView('workspace');
+         } else {
+           setMarketplaceSelectedPost(requirement);
+           setMarketplaceView('post-details');
+         }
+         return;
+       }
     } catch (error) {
       setMarketplacePostedTitle(notification.message.replace(/^Your draft requirement, |, has been posted\.$/g, '') || 'Draft Requirement');
       setMarketplacePostedRequirementId(notification.requirement_id);
+      if (isBiddingAccepted) {
+        setMarketplaceSelectedWorkspaceRequest({ id: notification.requirement_id, title: notification.message.replace(/^Your bid for | has been accepted\.$/g, '') || 'Accepted legal draft' });
+        setMarketplaceWorkspaceTab('upload');
+        setMarketplaceView('workspace');
+        return;
+      }
+      if (isRevisionRequested) {
+        setMarketplaceSelectedWorkspaceRequest({ id: notification.requirement_id, status: 'revision_requested', revision_count: 1, title: notification.message.replace(/^The client requested revision \d+ for |\.$/g, '') || 'Revision requested' });
+        setMarketplaceWorkspaceTab('upload');
+        setMarketplaceView('workspace');
+        return;
+      }
+      if (isDraftCompleted) {
+        setMarketplaceSelectedPost({ id: notification.requirement_id, title: notification.message.replace(/^The draft for | has been submitted\.$/g, '') || 'Legal Draft', drafts: Marketplace_MergeDrafts(Marketplace_ReadLocalDrafts(notification.requirement_id)) });
+        setMarketplaceRemainingRevisions(2);
+        setMarketplaceView('draft-review');
+        return;
+      }
+      if (isPaymentCompleted) {
+        if (isAdvocate) {
+          setMarketplaceSelectedWorkspaceRequest({ id: notification.requirement_id, title: 'Accepted legal draft' });
+          setMarketplaceWorkspaceTab('upload');
+          setMarketplaceView('workspace');
+        } else {
+          setMarketplaceSelectedPost({ id: notification.requirement_id, title: 'Legal Draft' });
+          setMarketplaceView('track-order');
+        }
+         return;
+       }
+       if (isRefundNotification) {
+         if (isAdvocate) {
+           setMarketplaceSelectedWorkspaceRequest({ id: notification.requirement_id, title: 'Refund request' });
+           setMarketplaceWorkspaceTab('upload');
+           setMarketplaceView('workspace');
+         } else {
+           setMarketplaceSelectedPost({ id: notification.requirement_id, title: 'Refund request' });
+           setMarketplaceView('post-details');
+         }
+         return;
+       }
     }
-    setMarketplaceHasBids(false);
+    setMarketplaceHasBids(true);
     setMarketplaceView('quotes');
   };
   const marketplaceCompletePayment = async (quote) => {
@@ -897,17 +2032,30 @@ export default function Marketplace() {
       window.alert('This bid is missing its payment reference. Please refresh the bids and try again.');
       return;
     }
+    sessionStorage.setItem('marketplacePendingPaymentQuote', JSON.stringify(quote));
+    sessionStorage.setItem('marketplaceBiddingSession', JSON.stringify(quote.requirement || marketplaceSelectedWorkspaceRequest || null));
     try {
       const orderResponse = await fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/payment/order`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
         body: JSON.stringify({ bidId }),
       });
       const order = await Marketplace_ReadResponse(orderResponse);
       if (!orderResponse.ok) throw new Error(order.message || 'Unable to create the payment order.');
+      if (order.order_id?.startsWith('DEV_ORDER_')) {
+        const devPayment = { razorpay_order_id: order.order_id, razorpay_payment_id: `DEV_PAYMENT_${Date.now()}`, razorpay_signature: 'DEV_SIGNATURE' };
+        const verificationResponse = await fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/payment/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` }, body: JSON.stringify(devPayment) });
+        const verification = await Marketplace_ReadResponse(verificationResponse);
+        if (!verificationResponse.ok) throw new Error(verification.message || 'Payment verification failed.');
+        setMarketplacePostedRequirementId(requirementId);
+        setMarketplacePostedTitle(quote.requirement?.title || marketplacePostedTitle);
+        setMarketplacePaymentQuote(null);
+        navigate('/payment-success', { state: { marketplace: true, orderId: devPayment.razorpay_order_id, requestTitle: quote.requirement?.title || marketplacePostedTitle, advocate: quote.name, amount: Number(order.amount) / 100, paymentMethod: 'Demo payment', expectedDelivery: '3 Business Days' } });
+        return;
+      }
       if (!window.Razorpay) throw new Error('Razorpay Checkout is unavailable. Please refresh the page.');
       const razorpay = new window.Razorpay({
-        key: process.env.REACT_APP_RAZORPAY_KEY_ID,
+         key: process.env.REACT_APP_RAZORPAY_KEY_ID || order.key_id,
         amount: order.amount,
         currency: order.currency,
         name: 'JuristBot AI',
@@ -918,7 +2066,7 @@ export default function Marketplace() {
           try {
             const verificationResponse = await fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/payment/verify`, {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` },
               body: JSON.stringify(paymentResponse),
             });
             const verification = await Marketplace_ReadResponse(verificationResponse);
@@ -933,13 +2081,40 @@ export default function Marketplace() {
         },
         modal: { ondismiss: () => {} },
       });
-      razorpay.on('payment.failed', (paymentError) => window.alert(paymentError.error?.description || 'Payment failed.'));
+      razorpay.on('payment.failed', (paymentError) => navigate('/payment-success?marketplace=1&status=failed', { state: { marketplace: true, status: 'failed', orderId: order.order_id, requestTitle: quote.requirement?.title || marketplacePostedTitle, amount: Number(order.amount) / 100, paymentMethod: 'UPI', reference: paymentError.error?.metadata?.payment_id || paymentError.error?.code || order.order_id } }));
       razorpay.open();
     } catch (error) {
-      window.alert(error.message);
+      navigate('/payment-success?marketplace=1&status=failed', { state: { marketplace: true, status: 'failed', requestTitle: quote.requirement?.title || marketplacePostedTitle, amount: Number(quote.fee?.replace(/[^0-9.]/g, '') || 0), paymentMethod: 'Razorpay', reference: error.message } });
     }
   };
-
+  const marketplaceRequestRevision = async () => {
+    if (marketplaceRemainingRevisions <= 0) return;
+    if (!window.confirm('Request another revision from the advocate?')) return;
+    const requirementId = marketplaceSelectedPost?.id || marketplacePostedRequirementId;
+    if (!requirementId) return window.alert('The Marketplace requirement is not available.');
+    try {
+      const response = await fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/revisions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` }, body: '{}' });
+      const result = await Marketplace_ReadResponse(response);
+      if (!response.ok) throw new Error(result.message || 'Unable to request a revision.');
+      setMarketplaceRemainingRevisions(Math.max(0, Number(result.remaining_revisions) || 0));
+      setMarketplaceSelectedPost((current) => ({ ...(current || {}), status: 'revision_requested', revision_count: Number(result.revision_count) || 0 }));
+      window.alert(`Revision ${result.revision_count} requested. The advocate has been notified.`);
+    } catch (error) { window.alert(error.message); }
+  };
+  const marketplaceAcceptDraft = async () => {
+    const requirementId = marketplaceSelectedPost?.id || marketplacePostedRequirementId;
+    if (!Number.isInteger(Number(requirementId))) {
+      setMarketplaceView('final-draft');
+      return;
+    }
+    try {
+      const response = await fetch(`${config.apiBaseUrl}/marketplace/requirements/${requirementId}/payment/decision`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}` }, body: JSON.stringify({ decision: 'approved' }) });
+      const result = await Marketplace_ReadResponse(response);
+      if (!response.ok) throw new Error(result.message || 'Unable to accept the draft.');
+      setMarketplaceSelectedPost((current) => ({ ...(current || {}), status: 'completed' }));
+      setMarketplaceView('final-draft');
+    } catch (error) { window.alert(error.message); }
+  };
   return (
     <div className="ecourt-app marketplace_ecourt_app">
       <div className="ec-page marketplace_page_shell">
@@ -951,31 +2126,39 @@ export default function Marketplace() {
                 <>
                   <span>Legal Marketplace</span>
                   <span className="marketplace_breadcrumb_separator">/</span>
-                  <strong>{marketplaceView === 'review' ? 'Review Requirement' : marketplaceView === 'quotes' ? (marketplacePaymentQuote ? 'Confirm & Pay' : 'Advocate Quotes') : marketplaceView === 'posts' ? 'My Posts' : marketplaceView === 'post-details' ? 'Post Details' : marketplaceView === 'notifications' ? 'Notifications' : marketplaceView === 'workspace' ? 'Advocate Workspace' : 'Post a Legal Draft'}</strong>
+                 <strong>{marketplaceView === 'review' ? 'Review Requirement' : marketplaceView === 'quotes' ? (marketplacePaymentQuote ? 'Confirm & Pay' : 'Advocate Quotes') : marketplaceView === 'posts' ? 'My Posts' : marketplaceView === 'wallet' ? 'Wallet' : marketplaceView === 'post-details' ? 'Post Details' : marketplaceView === 'draft-review' ? 'Draft In Review' : marketplaceView === 'final-draft' ? 'Final Draft' : marketplaceView === 'track-order' ? 'Track Order' : marketplaceView === 'notifications' ? 'Notifications' : marketplaceView === 'workspace' ? 'Advocate Workspace' : 'Post a Legal Draft'}</strong>
                 </>
               ) : <strong>Legal Marketplace</strong>}
             </div>
           <div className="marketplace_breadcrumb_actions">
-            <button className="marketplace_icon_button" type="button" aria-label="Search">
+            {marketplaceSearchOpen && <form className="marketplace_top_search" onSubmit={(event) => { event.preventDefault(); setMarketplaceSearchOpen(false); setMarketplaceView('posts'); }}><input autoFocus value={marketplaceSearchQuery} onChange={(event) => setMarketplaceSearchQuery(event.target.value)} placeholder="Search Marketplace" aria-label="Search Marketplace" /></form>}
+            <button className="marketplace_icon_button" type="button" aria-label="Search" onClick={() => setMarketplaceSearchOpen((open) => !open)}>
               <Marketplace_SearchIcon />
             </button>
-            <button className="marketplace_icon_button" type="button" aria-label="Notifications" onClick={() => setMarketplaceView('notifications')}>
+            <button className={`marketplace_icon_button marketplace_notification_trigger${marketplaceHasUnreadNotifications ? ' marketplace_notification_trigger_unread' : ''}`} type="button" aria-label={marketplaceHasUnreadNotifications ? 'Notifications, unread items' : 'Notifications'} onClick={() => setMarketplaceView('notifications')}>
               <Marketplace_BellIcon />
+              {marketplaceHasUnreadNotifications && <span className="marketplace_header_unread_badge" aria-label="Unread notifications" />}
             </button>
           </div>
         </div>
         {marketplaceIsRequirementForm ? (
           <Marketplace_PostRequirement onBack={() => setMarketplaceView('marketplace')} onReview={() => setMarketplaceView('review')} onPublish={marketplacePublishRequirement} />
         ) : marketplaceView === 'notifications' ? (
-          <Marketplace_Notifications onBack={() => setMarketplaceView('marketplace')} onOpen={marketplaceOpenNotification} />
-        ) : marketplaceView === 'posts' ? (
-          <Marketplace_MyPosts onBack={() => setMarketplaceView('marketplace')} onWorkspace={(post) => { if (post?.id) { setMarketplaceSelectedPost(post); setMarketplaceView('post-details'); } else { setMarketplaceWorkspaceTab('upload'); setMarketplaceView('requirement'); } }} />
-        ) : marketplaceView === 'post-details' ? (
-          <Marketplace_PostDetails post={marketplaceSelectedPost || Marketplace_DemoPosts[0]} onBack={() => setMarketplaceView('posts')} />
+          <Marketplace_Notifications onBack={() => setMarketplaceView('marketplace')} onOpen={marketplaceOpenNotification} onUnreadChange={setMarketplaceHasUnreadNotifications} />
+        ) : marketplaceView === 'posts' || marketplaceView === 'post-details' ? (
+            <><Marketplace_MyPosts initialSearch={marketplaceSearchQuery} onBack={() => setMarketplaceView('marketplace')} onWallet={() => setMarketplaceView('wallet')} onWorkspace={(post) => { if (post?.id) { setMarketplaceSelectedPost(post); setMarketplaceRemainingRevisions(Math.max(0, Number(post.revision_attempts || 2) - Number(post.revision_count || 0))); setMarketplaceView('post-details'); } else { setMarketplaceWorkspaceTab('upload'); setMarketplaceView('requirement'); } }} />{marketplaceView === 'post-details' && <div className="marketplace_post_details_overlay" role="presentation"><Marketplace_PostDetails post={marketplaceSelectedPost || Marketplace_DemoPosts[0]} remainingRevisions={marketplaceRemainingRevisions} onBack={() => setMarketplaceView('posts')} onViewRevision={() => setMarketplaceView('draft-review')} onTrack={() => setMarketplaceView('track-order')} /></div>}</>
+        ) : marketplaceView === 'wallet' ? (
+          <Marketplace_Wallet onBack={() => setMarketplaceView('posts')} />
+        ) : marketplaceView === 'draft-review' ? (
+               <Marketplace_DraftInReview post={marketplaceSelectedPost || Marketplace_DemoPosts[0]} initialTab="preview" remainingRevisions={marketplaceRemainingRevisions} onBack={() => setMarketplaceView('post-details')} onCompleteDraft={marketplaceAcceptDraft} onRequestRevision={marketplaceRequestRevision} />
+        ) : marketplaceView === 'final-draft' ? (
+           <Marketplace_FinalDraft post={marketplaceSelectedPost || Marketplace_DemoPosts[0]} onBack={() => setMarketplaceView('draft-review')} onAsk={() => navigate('/chat', { state: { newChat: true, dpdpPrompt: `Help me review my final draft: ${marketplaceSelectedPost?.title || Marketplace_DemoPosts[0].title}`, ts: Date.now() } })} />
+        ) : marketplaceView === 'track-order' ? (
+          <Marketplace_TrackOrder post={marketplaceSelectedPost || Marketplace_DemoPosts[0]} onBack={() => setMarketplaceView('post-details')} />
         ) : marketplaceView === 'quotes' ? (
-            marketplacePaymentQuote ? <Marketplace_ConfirmPay quote={marketplacePaymentQuote} requestTitle={marketplacePostedTitle} onPayment={() => marketplaceCompletePayment(marketplacePaymentQuote)} onBack={() => setMarketplacePaymentQuote(null)} /> : <Marketplace_AdvocateQuotes requestTitle={marketplacePostedTitle} hasBids={marketplaceHasBids} onConfirmPay={setMarketplacePaymentQuote} onWorkspace={() => { setMarketplaceWorkspaceTab('upload'); setMarketplaceView('workspace'); }} onDraftRequest={() => { setMarketplaceWorkspaceTab('request'); setMarketplaceView('workspace'); }} onNeedDraft={() => setMarketplaceView('marketplace')} onAssignments={() => setMarketplaceView('posts')} onBack={() => setMarketplaceView('marketplace')} />
+               marketplacePaymentQuote ? <Marketplace_ConfirmPay quote={marketplacePaymentQuote} requestTitle={marketplacePostedTitle} onPayment={() => marketplaceCompletePayment(marketplacePaymentQuote)} onBack={() => setMarketplacePaymentQuote(null)} /> : <Marketplace_AdvocateQuotes requestTitle={marketplacePostedTitle} initialRequirement={marketplaceSelectedWorkspaceRequest} hasBids={marketplaceHasBids} activeTopTab="workspace" onConfirmPay={(quote) => { sessionStorage.setItem('marketplacePendingPaymentQuote', JSON.stringify(quote)); sessionStorage.setItem('marketplaceBiddingSession', JSON.stringify(quote.requirement || marketplaceSelectedWorkspaceRequest || null)); setMarketplacePaymentQuote(quote); }} onWorkspace={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceWorkspaceTab('upload'); setMarketplaceView('workspace'); }} onDraftRequest={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceWorkspaceTab('request'); setMarketplaceView('workspace'); }} onNeedDraft={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceView('marketplace'); }} onAssignments={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceView('posts'); }} onBack={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceView('marketplace'); }} />
         ) : marketplaceView === 'workspace' ? (
-          <Marketplace_AdvocateWorkspace requestTitle={marketplacePostedTitle} requirementId={marketplacePostedRequirementId} initialTab={marketplaceWorkspaceTab} onNeedDraft={() => setMarketplaceView('marketplace')} onAssignments={() => setMarketplaceView('quotes')} onReviewBids={() => setMarketplaceView('quotes')} onBack={() => setMarketplaceView('quotes')} />
+              <Marketplace_AdvocateWorkspace requestTitle={marketplacePostedTitle} requirementId={marketplacePostedRequirementId} initialRequest={marketplaceSelectedWorkspaceRequest} initialTab={marketplaceWorkspaceTab} hasBids={marketplaceHasBids} onConfirmPay={(quote) => { setMarketplacePaymentQuote(quote); setMarketplaceView('quotes'); }} onNeedDraft={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceWorkspaceTab('request'); }} onAssignments={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceWorkspaceTab('upload'); }} onReviewBids={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceWorkspaceTab('bids'); }} onBack={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceView('marketplace'); }} />
         ) : <>
         <header className="marketplace_page_header">
           <div>
@@ -984,13 +2167,7 @@ export default function Marketplace() {
               Connect with qualified advocates for legal drafting and professional legal services.
             </p>
           </div>
-          <nav className="marketplace_page_tabs" aria-label="Marketplace sections">
-              <button className="marketplace_page_tab marketplace_page_tab_active" type="button" onClick={() => setMarketplaceView('requirement')}>
-                Need a Legal Draft
-              </button>
-              <button className="marketplace_page_tab" type="button" onClick={() => setMarketplaceView('quotes')}>My Assignments</button>
-              <button className="marketplace_page_tab" type="button" onClick={() => setMarketplaceView('workspace')}>Workspace</button>
-          </nav>
+             <Marketplace_OptionTabs active={marketplaceView === 'posts' ? 'posts' : marketplaceView === 'workspace' ? 'workspace' : 'draft'} onNeedDraft={() => setMarketplaceView('requirement')} onMyPosts={() => setMarketplaceView('posts')} onWorkspace={() => { setMarketplaceSelectedWorkspaceRequest(null); setMarketplaceWorkspaceTab('upload'); setMarketplaceView('workspace'); }} />
         </header>
         <section className="marketplace_hero" aria-labelledby="marketplace_hero_title">
           <div className="marketplace_hero_content">
