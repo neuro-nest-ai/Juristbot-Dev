@@ -18,7 +18,8 @@ dotenv.config({ path: `.env.${env}` });
 console.log(`🌍 Running in ${env} mode`);
 
 const port = process.env.PORT || 3001;
-const marketplaceMemoryMode = process.env.MARKETPLACE_MEMORY_MODE === 'true' || env === 'Dev';
+const marketplaceMemoryMode = process.env.MARKETPLACE_MEMORY_MODE === 'true';
+const marketplaceDbOnlyMode = process.env.MARKETPLACE_DB_ONLY === 'true';
 
 if (marketplaceMemoryMode) {
     server.listen(port, () => console.log(`✅ Dev server running on port ${port}`));
@@ -49,15 +50,17 @@ const { initSocket } = require('./test');
 (async () => {
     try {
         await authenticateAppRoleAndVerifySecret();
-        if (!marketplaceMemoryMode) {
+        if (!marketplaceMemoryMode && !marketplaceDbOnlyMode) {
             try {
                 await connectToMongo();
             } catch (mongoError) {
                 if (process.env.NODE_ENV !== 'Dev') throw mongoError;
                 console.warn('⚠️ MongoDB unavailable in Dev mode; continuing with MySQL-backed routes.');
             }
-        } else {
+        } else if (marketplaceMemoryMode) {
             console.warn('⚠️ Marketplace memory mode enabled; skipping MongoDB startup dependency.');
+        } else {
+            console.warn('⚠️ Marketplace DB-only mode enabled; skipping MongoDB startup dependency.');
         }
 
         // ── Middleware ────────────────────────────────────────────────────────
@@ -66,7 +69,7 @@ const { initSocket } = require('./test');
 
         const marketplaceWebhookRoute = require('./src/routes/marketplaceWebhookRoute');
         app.use('/webhooks/razorpay/marketplace', express.raw({ type: 'application/json', limit: '1mb' }), marketplaceWebhookRoute);
-        app.use(express.json({ limit: '50mb' }));
+         app.use(express.json({ limit: '80mb' }));
         app.use(logRequestResponse);
 
         // ── Routes ────────────────────────────────────────────────────────────
