@@ -49,7 +49,8 @@ const { initSocket } = require('./test');
 
 (async () => {
     try {
-        await authenticateAppRoleAndVerifySecret();
+        if (!marketplaceMemoryMode) await authenticateAppRoleAndVerifySecret();
+        else console.warn('⚠️ Marketplace memory mode enabled; skipping Vault authentication dependency.');
         if (!marketplaceMemoryMode && !marketplaceDbOnlyMode) {
             try {
                 await connectToMongo();

@@ -4,9 +4,9 @@
   "description": "Node.js backend with AWS, Razorpay, MongoDB, MySQL, and email integration",
   "main": "App.js",
   "scripts": {
-    "dev": "env-cmd -f .env.Dev nodemon --trace-warnings App.js --exitcrash",
+    "dev": "nodemon --trace-warnings run-local.js --exitcrash",
     "start:prod": "env-cmd -f .env.Prod node App.js",
-    "start:dev": "env-cmd -f .env.Dev node App.js",
+    "start:dev": "node run-local.js",
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "echo \"Error: no test specified\" && exit 1"

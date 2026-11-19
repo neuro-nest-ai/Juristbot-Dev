@@ -18,6 +18,7 @@ router.get('/userlist', adminController.getUserList);
 router.get('/userlistchat', adminController.getUserListchat);
 router.get('/monthlypichart', adminController.getRevenueByStatus);
 router.get('/Paymenttransaction', adminController.getPaymenttransaction);
+router.post('/transactions/:id/payout', adminController.initiateAdminMarketplacePayout);
 router.get('/Paytransaction', adminController.Paytransaction);
 router.get('/sentotpmailadmin', adminController.sendotpsmailadmin);
 router.get('/verifypasswordadmin', adminController.verifypasswordadmin);

@@ -88,7 +88,31 @@ exports.signup = async (req, res) => {
 
 
 exports.login = (req, res) => {
-  const { email, pass_word } = req.body;
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const pass_word = String(req.body.pass_word || '').trim();
+
+  const demoAccounts = [
+    { email: process.env.DEMO_LOGIN_EMAIL, password: process.env.DEMO_LOGIN_PASSWORD, id: 0, username: 'Demo Requester', role: 'user' },
+    { email: 'demo.user@juristbot.local', password: process.env.DEMO_LOGIN_PASSWORD, id: 0, username: 'Demo Requester', role: 'user' },
+    { email: process.env.DEMO_ADVOCATE_LOGIN_EMAIL || 'demo.advocate@juristbot.local', password: 'Advocate@12345', id: -1, username: 'Demo Advocate', role: 'advocate' },
+    { email: 'demo.advocate@juristbot.local', password: 'Advocate@12345', id: -1, username: 'Demo Advocate', role: 'advocate' },
+    { email: 'steffi@neuronestai.in', password: 'Advocate@12345', id: -1, username: 'Demo Advocate', role: 'advocate' },
+  ];
+  const demoAccount = demoAccounts.find((account) => account.email === email && account.password === pass_word);
+  if (process.env.NODE_ENV === 'Dev' && process.env.DEMO_AUTH_ENABLED === 'true' && demoAccount) {
+    const token = jwt.sign({
+      id: demoAccount.id,
+      username: demoAccount.username,
+      mobile_no: '9000000022',
+      role: demoAccount.role,
+      email,
+      state: 'Tamil Nadu',
+      trial: 1,
+      free_tier: 1,
+    }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' });
+    return res.status(200).json(token);
+  }
+
   const query = `SELECT usr.*,sub.status,sub.sub_end ,sub.id AS sub_id,
                   sub.short_url,usr.plan_id,sub.features,
                   sub.razorpay_sub_id AS rp_sub_id

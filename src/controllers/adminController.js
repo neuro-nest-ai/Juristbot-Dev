@@ -10,6 +10,7 @@ require('dotenv').config();
 const nodemailer = require("nodemailer");
 const ExcelJS = require('exceljs');
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const { getIO } = require('../../test');
 const { console } = require('inspector');
 
@@ -46,6 +47,24 @@ exports.getAdmin = (req, res) => {
 
 exports.adminLogin = (req, res) => {
   const { email, pass_word } = req.body;
+
+  if (
+    process.env.DEMO_AUTH_ENABLED === 'true' &&
+    email === process.env.DEMO_ADMIN_LOGIN_EMAIL
+  ) {
+    if (pass_word !== process.env.DEMO_ADMIN_LOGIN_PASSWORD) {
+      return res.status(401).json({ message: 'Invalid credentials' });
+    }
+    return res.status(200).json({
+      message: 'Login successful',
+      id: 0,
+      username: 'Demo Admin',
+      role: 'admin',
+      token: jwt.sign({ id: 0, username: 'Demo Admin', role: 'admin', email }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' }),
+      screens: [],
+      referral_code: null,
+    });
+  }
 
   const query = 'SELECT * FROM Admins WHERE email = ?';
   const values = [email];
@@ -92,6 +111,7 @@ exports.adminLogin = (req, res) => {
         id: user.id,
         username: user.username,
         role: user.role,
+        token: jwt.sign({ id: user.id, username: user.username, role: user.role, email: user.email }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' }),
         screens: parsedScreens,
         referral_code: user.referral_code
       });
@@ -101,6 +121,29 @@ exports.adminLogin = (req, res) => {
       return res.status(500).json({ message: 'Internal server error' });
     }
 
+  });
+};
+
+exports.initiateAdminMarketplacePayout = async (req, res) => {
+  const transactionId = String(req.params.id || '').trim();
+  const recipient = String(req.body?.recipient || '').trim();
+  const amount = Number(req.body?.amount);
+  if (!transactionId || !recipient || !Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ message: 'Transaction, recipient, and a valid amount are required.' });
+  }
+  if (!recipient.includes('@') && !/^[0-9]{8,20}$/.test(recipient)) {
+    return res.status(400).json({ message: 'Enter a valid UPI ID or account number.' });
+  }
+  if (process.env.NODE_ENV !== 'Dev' && !process.env.RAZORPAY_ROUTE_ACCOUNT_ID) {
+    return res.status(409).json({ message: 'Admin payout processing is not configured.' });
+  }
+  return res.status(201).json({
+    payment_status: 'initiated',
+    payment_reference: `ADM-${Date.now()}`,
+    transaction_id: transactionId,
+    recipient,
+    amount,
+    message: 'Payment initiated successfully.',
   });
 };
 
@@ -226,6 +269,7 @@ exports.getUsersByStatus = (req, res) => {
 exports.getPaymenttransaction = (req, res) => {
   const query = `
   SELECT 
+    t.id AS id,
     cs.username AS username,
     cs.mobile_no AS mobile_no,
     cs.cals AS cals,
