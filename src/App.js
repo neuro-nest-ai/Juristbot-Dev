@@ -101,6 +101,7 @@ function App() {
 
   const shouldShowNavbar = useMemo(() => {
     return pathsWithNavbar.some((path) => {
+      if (path === '/marketplace') return location.pathname === path || location.pathname.startsWith(`${path}/`);
       return path.includes(':')
         ? location.pathname.startsWith(path.split(':')[0])
         : path === location.pathname;
@@ -133,6 +134,7 @@ function App() {
 
   const isPrivateRoute = useMemo(() => {
     return PRIVATE_PATHS.some((routePath) => {
+      if (routePath === '/marketplace') return location.pathname === routePath || location.pathname.startsWith(`${routePath}/`);
       if (routePath.includes(':')) {
         const base = routePath.split(':')[0];
         return location.pathname.startsWith(base);
@@ -239,7 +241,7 @@ function App() {
 
         {/* eCourts pages (sidebar → eCourts tab) */}
         <Route path="/ecourt/*" element={<PrivateRoute><EcourtApp /></PrivateRoute>} />
-        <Route path="/marketplace" element={<PrivateRoute><Marketplace /></PrivateRoute>} />
+         <Route path="/marketplace/*" element={<PrivateRoute><Marketplace /></PrivateRoute>} />
         <Route path="/citations/*" element={<PrivateRoute><CitationsApp /></PrivateRoute>} />
 
         {/* History pages (also private) */}

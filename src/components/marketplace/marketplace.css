@@ -1622,6 +1622,48 @@
   color: #ffffff;
 }
 
+.marketplace_final_draft_file button:first-of-type {
+  min-width: 150px;
+  background: #d9a300;
+  color: #ffffff;
+}
+
+.marketplace_final_draft_file button:nth-of-type(2) {
+  display: none;
+}
+
+.marketplace_final_draft_file button:first-of-type,
+.marketplace_final_draft_preview_toolbar button,
+.marketplace_final_draft_preview_empty button {
+  min-width: 154px;
+  height: 51px;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 10px;
+  background: #e2ad00;
+  color: #ffffff;
+  font-family: 'DM Sans', Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: none;
+  transition: background-color .16s ease, transform .16s ease;
+}
+
+.marketplace_final_draft_file button:first-of-type:hover,
+.marketplace_final_draft_preview_toolbar button:hover,
+.marketplace_final_draft_preview_empty button:hover {
+  background: #c99700;
+  transform: translateY(-1px);
+}
+
+.marketplace_final_draft_file button:first-of-type:focus-visible,
+.marketplace_final_draft_preview_toolbar button:focus-visible,
+.marketplace_final_draft_preview_empty button:focus-visible {
+  outline: 3px solid #ffe58a;
+  outline-offset: 2px;
+}
+
 .marketplace_final_draft_preview {
   display: grid;
   height: 285px;
@@ -1630,6 +1672,135 @@
   background: #f2f6fc;
   color: #252525;
   font-weight: 700;
+}
+
+.marketplace_final_draft_preview_screen {
+  min-height: 100vh;
+  padding: 32px 40px 48px;
+  background: #f7f8fb;
+}
+
+.marketplace_final_draft_preview_screen header {
+  max-width: 1160px;
+  margin: 0 auto 24px;
+}
+
+.marketplace_final_draft_preview_screen h1 {
+  margin: 28px 0 6px;
+  color: #141414;
+  font: 600 28px/1.15 "Sora", "DM Sans", Arial, sans-serif;
+}
+
+.marketplace_final_draft_preview_screen header p {
+  margin: 0;
+  color: #68655f;
+  font-size: 15px;
+}
+
+.marketplace_final_draft_preview_viewer {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(1160px, 100%);
+  height: min(760px, calc(100vh - 190px));
+  min-height: 420px;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid #e4e4df;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgba(20, 20, 20, 0.08);
+}
+
+/* Keep the preview useful while reserving the final 10% for the download action. */
+.marketplace_final_draft_preview_viewer::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 10%;
+  border-top: 1px solid rgba(217, 163, 0, 0.22);
+  background: rgba(247, 248, 251, 0.18);
+  backdrop-filter: blur(7px);
+  -webkit-backdrop-filter: blur(7px);
+  content: '';
+  pointer-events: none;
+}
+
+.marketplace_final_draft_preview_toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 10px 18px;
+  border-bottom: 1px solid #e7e5df;
+  background: #fff;
+}
+
+.marketplace_final_draft_preview_toolbar strong {
+  min-width: 0;
+  overflow: hidden;
+  color: #292825;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marketplace_final_draft_preview_toolbar button,
+.marketplace_final_draft_preview_empty button {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid #d9a300;
+  border-radius: 8px;
+  background: #d9a300;
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.marketplace_final_draft_preview_viewer iframe {
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  border: 0;
+  background: #eef3fb;
+}
+
+.marketplace_final_draft_preview_empty {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px;
+  color: #68655f;
+  text-align: center;
+}
+
+.marketplace_final_draft_preview_empty strong {
+  color: #292825;
+  font-size: 18px;
+}
+
+.marketplace_final_draft_preview_empty p {
+  margin: 0 0 8px;
+}
+
+@media (max-width: 700px) {
+  .marketplace_final_draft_preview_screen {
+    padding: 22px 16px 32px;
+  }
+
+  .marketplace_final_draft_preview_screen h1 {
+    font-size: 23px;
+  }
+
+  .marketplace_final_draft_preview_viewer {
+    height: calc(100vh - 190px);
+    min-height: 360px;
+  }
 }
 
 .marketplace_final_decision_actions {
@@ -2561,22 +2732,23 @@
 
 .marketplace_final_draft_page>.marketplace_payment_back,
 .marketplace_draft_review_page>.marketplace_payment_back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
+  display: inline-block;
+  min-height: 0;
   margin-top: 16px;
-  padding: 0 12px;
-  border: 1px solid #d8d6d0;
-  border-radius: 7px;
-  background: #ffffff;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #252525;
   font-weight: 600;
 }
 
 .marketplace_final_draft_page>.marketplace_payment_back:hover,
 .marketplace_draft_review_page>.marketplace_payment_back:hover {
-  border-color: #d9a300;
-  background: #fff8dc;
+  border: 0;
+  background: transparent;
+  color: #806000;
+  text-decoration: underline;
 }
 
 .marketplace_payment_page>h1 {
@@ -6385,7 +6557,7 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
 }
 
 .marketplace_workspace_page>.marketplace_preview_backdrop:has(.marketplace_document_preview) {
-  display: none;
+  display: grid !important;
 }
 
 .marketplace_workspace_summary button svg {
@@ -6604,7 +6776,8 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
   font-weight: 700;
 }
 
-.marketplace_workspace_upload .marketplace_upload_message::after {
+.marketplace_workspace_upload .marketplace_upload_message::after,
+.marketplace_workspace_upload > p::after {
   content: '\00d7';
   position: absolute;
   top: 50%;
@@ -6622,7 +6795,8 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
   line-height: 1;
   pointer-events: none;
 }
-.marketplace_workspace_upload .marketplace_upload_message:has(.marketplace_uploaded_draft_close)::after { display: none; }
+.marketplace_workspace_upload .marketplace_upload_message:has(.marketplace_uploaded_draft_close)::after,
+.marketplace_workspace_upload > p:has(.marketplace_uploaded_draft_close)::after { display: none; }
 
 .marketplace_workspace_upload .marketplace_upload_message.marketplace_upload_warning {
   border-color: #f0cf72;
@@ -6641,7 +6815,9 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
   line-height: 20px;
 }
 .marketplace_workspace_upload .marketplace_upload_message.marketplace_upload_submitted::before,
-.marketplace_workspace_upload .marketplace_upload_message.marketplace_upload_submitted::after {
+.marketplace_workspace_upload .marketplace_upload_message.marketplace_upload_submitted::after,
+.marketplace_workspace_upload > p.marketplace_upload_submitted::before,
+.marketplace_workspace_upload > p.marketplace_upload_submitted::after {
   display: none;
 }
 
@@ -6665,7 +6841,6 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
   pointer-events: auto !important;
   z-index: 3;
 }
-.marketplace_workspace_upload .marketplace_upload_message::after { display: none !important; }
 .marketplace_workspace_upload .marketplace_upload_message .marketplace_uploaded_draft_close {
   display: grid !important;
   place-items: center;
@@ -7041,7 +7216,11 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
 }
 
 .marketplace_project_selector {
-  display: none;
+  display: block !important;
+}
+
+.marketplace_quotes_page:has(.marketplace_project_selector) > .marketplace_quotes_empty {
+  display: none !important;
 }
 
 .marketplace_quote_card aside button:last-child {
@@ -7224,6 +7403,93 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
   padding-top: 16px;
 }
 
+.marketplace_download_confirmation {
+  width: min(576px, calc(100vw - 32px));
+  padding: 30px;
+  border: 1px solid #ebe9e3;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(20, 20, 20, 0.22);
+}
+
+.marketplace_download_confirmation h2 {
+  margin: 0 0 12px;
+  color: #171717;
+  font: 600 23px/1.2 "Sora", "DM Sans", "Figtree", Arial, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.marketplace_download_confirmation p {
+  margin: 0 0 22px;
+  color: #68655f;
+  font: 400 15px/1.55 "DM Sans", "Figtree", Arial, sans-serif;
+}
+
+.marketplace_download_confirmation > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 18px 0 0;
+  border-top: 1px solid #ebe9e3;
+}
+
+.marketplace_download_confirmation > div button {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid #d9d7d0;
+  border-radius: 9px;
+  background: #ffffff;
+  color: #5f5d58;
+  font: 600 13px/1 "DM Sans", "Figtree", Arial, sans-serif;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+
+.marketplace_download_confirmation > div button:last-child {
+  border-color: #f5b400;
+  background: #f5b400;
+  color: #141414;
+}
+
+.marketplace_download_confirmation > div button:hover {
+  border-color: #bbb8af;
+  background: #faf9f5;
+  transform: translateY(-1px);
+}
+
+.marketplace_download_confirmation > div button:last-child:hover {
+  border-color: #d99e00;
+  background: #eeb000;
+}
+
+.marketplace_download_confirmation > div button:focus-visible {
+  outline: 3px solid rgba(245, 180, 0, 0.35);
+  outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  .marketplace_download_confirmation {
+    padding: 24px;
+  }
+
+  .marketplace_download_confirmation h2 {
+    font-size: 20px;
+  }
+
+  .marketplace_download_confirmation p {
+    font-size: 14px;
+  }
+
+  .marketplace_download_confirmation > div {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .marketplace_download_confirmation > div button {
+    width: 100%;
+  }
+}
+
 .marketplace_submit_confirmation button {
   min-height: 40px;
   padding: 0 20px;
@@ -7268,6 +7534,94 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
 .marketplace_revision_confirmation > div button:first-child { background: #ffffff; color: #5f5d58; }
 .marketplace_revision_confirmation > div button:last-child { border-color: #f5b400; background: #f5b400; color: #141414; }
 .marketplace_revision_confirmation > div button:hover { filter: brightness(0.97); }
+
+/* Keep the completion decision prominent without looking like a browser prompt. */
+.marketplace_complete_draft_confirmation {
+  width: min(576px, calc(100vw - 32px));
+  padding: 30px;
+  border: 1px solid #ebe9e3;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(20, 20, 20, 0.22);
+}
+
+.marketplace_complete_draft_confirmation h2 {
+  margin: 0 0 12px;
+  color: #171717;
+  font: 600 23px/1.2 "Sora", "DM Sans", "Figtree", Arial, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.marketplace_complete_draft_confirmation p {
+  margin: 0 0 22px;
+  color: #68655f;
+  font: 400 15px/1.55 "DM Sans", "Figtree", Arial, sans-serif;
+}
+
+.marketplace_complete_draft_confirmation > div {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 18px 0 0;
+  border-top: 1px solid #ebe9e3;
+}
+
+.marketplace_complete_draft_confirmation > div button {
+  min-height: 42px;
+  padding: 0 18px;
+  border: 1px solid #d9d7d0;
+  border-radius: 9px;
+  background: #fff;
+  color: #5f5d58;
+  font: 600 13px/1 "DM Sans", "Figtree", Arial, sans-serif;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
+}
+
+.marketplace_complete_draft_confirmation > div button:last-child {
+  border-color: #f5b400;
+  background: #f5b400;
+  color: #141414;
+}
+
+.marketplace_complete_draft_confirmation > div button:hover {
+  border-color: #bbb8af;
+  background: #faf9f5;
+  transform: translateY(-1px);
+}
+
+.marketplace_complete_draft_confirmation > div button:last-child:hover {
+  border-color: #d99e00;
+  background: #eeb000;
+}
+
+.marketplace_complete_draft_confirmation > div button:focus-visible {
+  outline: 3px solid rgba(245, 180, 0, 0.35);
+  outline-offset: 2px;
+}
+
+@media (max-width: 560px) {
+  .marketplace_complete_draft_confirmation {
+    padding: 24px;
+  }
+
+  .marketplace_complete_draft_confirmation h2 {
+    font-size: 20px;
+  }
+
+  .marketplace_complete_draft_confirmation p {
+    font-size: 14px;
+  }
+
+  .marketplace_complete_draft_confirmation > div {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .marketplace_complete_draft_confirmation > div button {
+    width: 100%;
+  }
+}
 
 .marketplace_document_preview {
   width: min(900px, calc(100vw - 48px));
