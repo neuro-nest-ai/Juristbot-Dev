@@ -2433,12 +2433,16 @@ border-top: 1px solid rgba(128,128,128,0.15);
 
 .top-nav.module-top-nav {
   right: auto;
-  width: 284px;
+  width: 100%;
   box-sizing: border-box;
 }
 
 .top-nav.module-top-nav .profile {
-  display: none;
+  display: flex;
+}
+
+.top-nav.module-top-nav .top-logo {
+  width: 350px;
 }
 
 .navbars.module-navbars {
@@ -2484,4 +2488,17 @@ border-top: 1px solid rgba(128,128,128,0.15);
 
 .module-nav-fixed {
   border-bottom: 0;
+}
+
+.module-navbars .newchatbtn,
+.module-navbars .history-search-btn {
+  border-color: rgba(255, 255, 255, 0.1);
+  background-color: rgba(255, 255, 255, 0.06);
+  color: #f4f4f5;
+}
+
+.module-navbars .newchatbtn:hover,
+.module-navbars .history-search-btn:hover {
+  background-color: rgba(255, 255, 255, 0.11);
+  color: #ffffff;
 }

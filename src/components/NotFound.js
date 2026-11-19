@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import Error from './Assets/404error.gif'
 
 const NotFound = () => {
-  const isAuthenticated = !!localStorage.getItem('authToken');
+  const isAuthenticated = !!sessionStorage.getItem('authToken');
   const redirectPath = isAuthenticated ? '/chat' : '/';
 
   return (

@@ -40,7 +40,7 @@ function Authenticateotp() {
 
       const token = response.data.token;    
 
-      localStorage.setItem('authToken', token);
+      sessionStorage.setItem('authToken', token);
       if (!token) {
         toast.error("No token received. Please try again.");
         return;

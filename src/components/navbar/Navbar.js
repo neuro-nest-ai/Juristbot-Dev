@@ -1632,6 +1632,11 @@ const EXTRA_MODULES = [
   { key: "citations", to: "/citations", label: "Citations", icon: faBookOpen },
 ];
 
+const MARKETPLACE_LINKS = [
+  { to: "/marketplace?view=requirement", label: "Need A Legal Draft" },
+  { to: "/marketplace?view=posts", label: "My Posts" },
+];
+
 // ── Citations sidebar links (shown under "Citations" on /citations pages) ───
 // mode=verify opens the "Verify a citation" tab of the Citations page.
 const CITATION_LINKS = [
@@ -1644,7 +1649,7 @@ const MODULE_ROOTS = ["/ecourt", ...EXTRA_MODULES.map((m) => m.to)];
 const underPath = (pathname, root) => pathname === root || pathname.startsWith(`${root}/`);
 
 function Navbar() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const [visible, setVisible] = useState(false);
   const { planData, planLoading } = usePlanData();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -1816,11 +1821,13 @@ function Navbar() {
       if (id) {
         await axios.post(`${config.apiBaseUrl}/auth/logout`, { id });
       }
-      localStorage.clear();
-      window.location.href = "/login";
     } catch (error) {
-      console.error("Error during logout:", error.message);
-      alert("Failed to logout. Please try again.");
+      console.warn("Logout API request failed; clearing the local session anyway:", error.message);
+    } finally {
+      logout();
+      localStorage.clear();
+      sessionStorage.clear();
+      window.location.replace("/login");
     }
   };
 
@@ -2030,7 +2037,7 @@ function Navbar() {
   return (
     <>
       <ToastContainer />
-      <div className={`top-nav ${isEcourtMode ? "module-top-nav" : ""}`}>
+      <div className={`top-nav ${isEcourtMode && !underPath(location.pathname, "/marketplace") ? "module-top-nav" : ""}`}>
         <FontAwesomeIcon icon={faBarsStaggered} className="mobile-nav-btn" onClick={() => setVisible((prev) => !prev)} />
         <img src={logo} alt="logo" className="top-logo" />
         <div className="profile">
@@ -2176,8 +2183,7 @@ function Navbar() {
                     </Link>
                     {underPath(location.pathname, m.to) && (
                       <div className="ecourt-nav-panel marketplace-nav-panel">
-                        <Link to="/marketplace" className="ecourt-nav-item" onClick={() => setVisible(false)}><span>Need A Legal Draft</span></Link>
-                        <Link to="/marketplace" className="ecourt-nav-item" onClick={() => setVisible(false)}><span>My Assignments</span></Link>
+                        {MARKETPLACE_LINKS.map((link) => <Link key={link.to} to={link.to} className="ecourt-nav-item" onClick={() => setVisible(false)}><span>{link.label}</span></Link>)}
                       </div>
                     )}
                   </React.Fragment>

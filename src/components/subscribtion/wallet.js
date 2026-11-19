@@ -48,7 +48,7 @@ function Wallet({ planData }) {
       if (response.data.status === 'success') {
         navigate("/payment-success");
         const { token } = response.data;
-        localStorage.setItem('authToken', token);
+        sessionStorage.setItem('authToken', token);
         login(token);
         toast.success('Subscription purchased successfully!');
         setTimeout(() => {

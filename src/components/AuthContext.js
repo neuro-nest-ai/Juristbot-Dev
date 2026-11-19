@@ -33,24 +33,24 @@ const decodeToken = (token) => {
     };
   } catch (error) {
     console.error("Invalid token:", error);
-    localStorage.removeItem("authToken"); 
+     sessionStorage.removeItem("authToken"); 
     return null;
   }
 };
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
-    const token = localStorage.getItem("authToken");
+     const token = sessionStorage.getItem("authToken");
     return decodeToken(token);
   });
 
   const login = (token) => {
-    localStorage.setItem("authToken", token);
+     sessionStorage.setItem("authToken", token);
     setUser(decodeToken(token));
   };
 
   const logout = () => {
-    localStorage.removeItem("authToken");
+     sessionStorage.removeItem("authToken");
     setUser(null);
   };
 

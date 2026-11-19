@@ -13,7 +13,7 @@ const axiosInstance = axios.create({
 // Request interceptor
 axiosInstance.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('authToken');
+    const token = sessionStorage.getItem('authToken');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -30,7 +30,7 @@ axiosInstance.interceptors.response.use(
   (error) => {
 
     if (error.response?.status === 401) {
-      localStorage.removeItem('authToken');
+      sessionStorage.removeItem('authToken');
     }
     
     if (!error.response) {

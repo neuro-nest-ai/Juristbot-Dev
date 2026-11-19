@@ -31,11 +31,11 @@ function LoginForm() {
     setIsLoading(true);
     try {
       const response = await axios.post(`${config.apiBaseUrl}/auth/login`, {
-        email,
-        pass_word: password,
+        email: email.trim().toLowerCase(),
+        pass_word: password.trim(),
       });
       const token = response.data;
-      localStorage.setItem('authToken', token);
+      sessionStorage.setItem('authToken', token);
         const toastId = toast.success("Login Successful", {
                 autoClose: 3000,
                 hideProgressBar: false,
@@ -56,7 +56,7 @@ function LoginForm() {
     } catch (error) {
       console.error("Error:", error);
       if (error.response) {
-        const message = error.response.data.message
+        const message = error.response.data.message || error.response.data.msg || "Unable to log in.";
         toast.error(`Error: ${message}`);
         // Navigate ONLY if OTP is not verified
        if (message === "OTP is not verified. Please sign up again.") {

@@ -3,13 +3,47 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import './res.css';
 import fort from'../Assets/Animation.gif'
 
-const PaymentSuccess = () => {
+const PaymentSuccess = ({ paymentOverride = null, onTryAgain, onChangePaymentMethod, onBackToQuotes }) => {
   const location = useLocation();
   const navigate = useNavigate();
-  const marketplacePayment = location.state?.marketplace;
+  const paymentQuery = new URLSearchParams(location.search);
+   const marketplacePayment = Boolean(paymentOverride) || location.state?.marketplace || paymentQuery.get('marketplace') === '1';
 
   if (marketplacePayment) {
-    const payment = location.state;
+     const paymentState = paymentOverride || location.state || {};
+     const payment = {
+       ...paymentState,
+       orderId: paymentState.orderId || paymentQuery.get('orderId'),
+       requestTitle: paymentState.requestTitle || paymentQuery.get('requestTitle'),
+       amount: paymentState.amount || paymentQuery.get('amount'),
+       paymentMethod: paymentState.paymentMethod || paymentQuery.get('paymentMethod'),
+       reference: paymentState.reference || paymentQuery.get('reference'),
+     };
+    const paymentFailed = payment.status === 'failed' || paymentQuery.get('status') === 'failed';
+    if (paymentFailed) {
+      return (
+        <div className="marketplace-payment-failed">
+          <div className="marketplace-payment-success-breadcrumb"><span>Dashboard</span><b>/</b><span>Legal Marketplace</span><b>/</b><strong>Payment Failed</strong></div>
+          <main className="marketplace-payment-failed-content">
+            <div className="marketplace-payment-failed-icon" aria-hidden="true">×</div>
+            <mark>Payment Failed</mark>
+            <h1>Payment Couldn’t Be Completed</h1>
+            <p>We were unable to complete your payment. No amount has been charged.</p>
+            <section className="marketplace-payment-failed-card">
+              <p><span>Transaction Status</span><strong>Failed</strong></p>
+              <p><span>Amount</span><strong>₹{Number(payment.amount || 0).toLocaleString('en-IN')}</strong></p>
+              <p><span>Payment Method</span><strong>{payment.paymentMethod || 'UPI'}</strong></p>
+              <p><span>Reference</span><strong>{payment.reference || payment.orderId || '—'}</strong></p>
+            </section>
+            <div className="marketplace-payment-failed-actions">
+               <button type="button" onClick={() => onTryAgain ? onTryAgain() : navigate('/marketplace?view=quotes&paymentRetry=1')}>Try Again</button>
+               <button type="button" onClick={() => onChangePaymentMethod ? onChangePaymentMethod() : navigate('/marketplace?view=quotes&paymentRetry=1')}>Change Payment Method</button>
+               <button type="button" onClick={() => onBackToQuotes ? onBackToQuotes() : navigate('/marketplace?view=quotes&resumeBids=1')}>Back to Quotes</button>
+            </div>
+          </main>
+        </div>
+      );
+    }
     return (
       <div className="marketplace-payment-success">
         <div className="marketplace-payment-success-breadcrumb"><span>Dashboard</span><b>/</b><span>Legal Marketplace</span><b>/</b><strong>Payment Successful</strong><div><button type="button" aria-label="Search">⌕</button><button type="button" aria-label="Notifications">♧</button></div></div>

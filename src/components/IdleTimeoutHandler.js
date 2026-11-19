@@ -19,7 +19,7 @@ const IdleTimeoutHandler = ({ timeout = 60 * 60 * 1000 }) => {
     };
     const handleSessionExpired = async () => {
       try {
-        const token = localStorage.getItem("authToken");
+        const token = sessionStorage.getItem("authToken");
         const id = user?.id; 
         if (token && id) {
           await axios.post(

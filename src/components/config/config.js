@@ -1,5 +1,5 @@
   const config = {
-    apiBaseUrl: "https://api.juristbot.ai"
+    apiBaseUrl: `${window.location.protocol}//${window.location.hostname}:3002`
   };
 
   // const config = {

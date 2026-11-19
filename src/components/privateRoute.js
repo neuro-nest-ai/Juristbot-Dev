@@ -3,7 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../components/AuthContext';
 const PrivateRoute = ({ children, roles }) => {
   const { user } = useAuth() || {}; 
-  const isAuthenticated = !!localStorage.getItem('authToken'); 
+  const isAuthenticated = !!(sessionStorage.getItem('authToken') || localStorage.getItem('authToken')); 
 
   if (!isAuthenticated) {
     return <Navigate to="/" />;
