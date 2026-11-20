@@ -1481,11 +1481,10 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
          }, [marketplaceOpenUploadEditor, marketplaceRequestAvailable, marketplaceWorkspaceTab]);
           useEffect(() => {
             const summaryView = document.querySelector('.marketplace_workspace_summary button');
-      const summaryTitle = document.querySelector('.marketplace_workspace_summary > span:first-child b');
-      if (summaryTitle) summaryTitle.textContent = marketplaceDisplayRequestTitle;
       const allPostedDocumentButtons = Array.from(document.querySelectorAll('.marketplace_workspace_documents button'));
-      document.querySelectorAll('.marketplace_workspace_panel h2').forEach((heading) => {
-       if (heading.querySelector('.marketplace_workspace_heading_icon')) return;
+        document.querySelectorAll('.marketplace_workspace_panel h2').forEach((heading) => {
+         if (!heading.classList.contains('marketplace_workspace_heading_safe')) return;
+        if (heading.querySelector('.marketplace_workspace_heading_icon')) return;
        const label = heading.textContent || '';
        if (!/^[↗⌕]/.test(label)) return;
        heading.textContent = label.replace(/^[↗⌕]\s*/, '');
@@ -1529,8 +1528,7 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
         uploadedDraftLabel.appendChild(uploadedDraftCloseButton);
       }
        const revisionHistory = document.querySelector('.marketplace_workspace_revision_history');
-       const pendingRevisionCard = revisionHistory?.querySelector('.marketplace_workspace_revision_pending');
-       if (revisionHistory && pendingRevisionCard) revisionHistory.appendChild(pendingRevisionCard);
+       // Keep React-owned revision cards in their rendered position.
        const workspaceSummary = document.querySelector('.marketplace_workspace_summary');
        workspaceSummary?.style.setProperty('position', 'relative', 'important');
        if (workspaceSummary && !workspaceSummary.querySelector('.marketplace_workspace_summary_edit')) {
@@ -1617,7 +1615,7 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
         if (editButton) editButton.onclick = () => marketplaceDraftInputRef.current?.click();
       });
      const postedDocumentsTable = document.querySelector('.marketplace_workspace_documents');
-     if (postedDocumentsTable) {
+      if (postedDocumentsTable?.dataset.marketplaceDomManaged === 'true') {
        let requesterFiles = marketplaceRequesterFiles;
        if (typeof requesterFiles === 'string') {
          try { requesterFiles = JSON.parse(requesterFiles); } catch (error) { requesterFiles = []; }
@@ -1681,7 +1679,7 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
     allPostedDocumentButtons.forEach((button) => { button.onclick = () => marketplaceSubmittedDraft ? marketplaceOpenDraftPreview() : warnUnavailable(); });
     let cancelled = false;
     const renderPdfThumbnails = async () => {
-      if (!thumbnailPanel || !marketplacePreviewDraft || !/\.pdf$/i.test(marketplacePreviewDraft.name)) return;
+       if (!thumbnailPanel || thumbnailPanel.dataset.marketplaceDomManaged !== 'true' || !marketplacePreviewDraft || !/\.pdf$/i.test(marketplacePreviewDraft.name)) return;
       try {
         thumbnailPanel.replaceChildren();
         const loadingLabel = document.createElement('small');
@@ -1917,7 +1915,7 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
           {marketplaceWorkspaceTab === 'upload' && <><h1>Advocate Workspace</h1><p className="marketplace_workspace_subtitle">Collaborate with your advocate on JB-LM-20261008-001.</p><div className="marketplace_workspace_advocate"><strong>DA</strong><div><h2>Demo Advocate <em><span aria-hidden="true">✓</span> Verified Advocate</em></h2><p>Commercial &amp; Corporate Law</p></div><span><small>ORDER</small><b>{marketplaceDisplayRequestTitle}</b><mark>Draft Status: In Progress</mark></span></div></>}
          {marketplaceWorkspaceTab === 'bids' && <Marketplace_AdvocateQuotes requestTitle={requestTitle} initialRequirement={marketplaceSelectedRequest} hasBids={hasBids} onConfirmPay={onConfirmPay} onWorkspace={() => setMarketplaceWorkspaceTab('bids')} onDraftRequest={() => setMarketplaceWorkspaceTab('request')} onNeedDraft={onNeedDraft} onAssignments={() => setMarketplaceWorkspaceTab('bids')} onBack={onBack} embedded />}
         <div className="marketplace_workspace_tabs"><button className={marketplaceWorkspaceTab === 'upload' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/uploaddraft'); setMarketplaceWorkspaceTab('upload'); onWorkspaceTabChange?.('upload'); marketplaceUploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Upload a Draft</button><button className={marketplaceWorkspaceTab === 'request' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/draftrequest'); setMarketplaceWorkspaceTab('request'); onWorkspaceTabChange?.('request'); marketplaceRequestSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Draft Request</button><button className={marketplaceWorkspaceTab === 'bids' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/biddings'); setMarketplaceWorkspaceTab('bids'); onWorkspaceTabChange?.('bids'); }}>Review &amp; Accept Bids</button></div>
-       {marketplaceRequestAvailable || marketplaceWorkspaceTab === 'upload' ? <><div ref={marketplaceRequestSectionRef} className="marketplace_workspace_summary"><span><small>REQUEST</small><b>{requestTitle || 'Commercial Lease Agreement'}</b></span><span><small>REQUIRED BY</small><b>15 Oct 2026</b></span><button type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.2571 10.962C21.7311 11.582 21.7311 12.419 21.2571 13.038C19.7641 14.987 16.1821 19 12.0001 19C7.81806 19 4.23606 14.987 2.74306 13.038C2.51211 12.7413 2.38672 12.376 2.74306 10.962C4.23606 9.013 7.81806 5 12.0001 5C16.1821 5 19.7641 9.013 21.2571 10.962Z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="white"/><path d="M15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C12 9 15 10.3431 15 12Z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="white"/></svg> View</button></div>
+        {marketplaceRequestAvailable || marketplaceWorkspaceTab === 'upload' ? <><div ref={marketplaceRequestSectionRef} className="marketplace_workspace_summary"><span><small>REQUEST</small><b>{requestTitle || 'Commercial Lease Agreement'}</b></span><span><small>REQUIRED BY</small><b>15 Oct 2026</b></span><button type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.2571 10.962C21.7311 11.582 21.7311 12.419 21.2571 13.038C19.7641 14.987 16.1821 19 12.0001 19C7.81806 19 4.23606 14.987 2.74306 13.038C2.51211 12.7413 2.38672 12.376 2.74306 10.962C4.23606 9.013 7.81806 5 12.0001 5C16.1821 5 19.7641 9.013 21.2571 10.962Z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="white"/><path d="M15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 10 12 10C12 10.3431 15 12 15 12Z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="white"/></svg> View</button></div>
             {(marketplaceHistoryDrafts.length > 0 || marketplacePendingRevisionCard) && <Marketplace_VersionHistory revisions={marketplaceHistoryDrafts} revisionLimit={marketplaceRevisionLimit} requested={marketplaceHistoryDrafts.length > 0 || Boolean(marketplacePendingRevisionCard)} pendingRevision={marketplacePendingRevisionCard} onUpload={() => marketplaceDraftInputRef.current?.click()} onView={(revision) => revision.id === 'initial-draft' && marketplaceSubmittedDraft ? marketplaceOpenDraftPreview() : marketplaceOpenRevisionPreview(revision)} onEdit={() => marketplaceOpenUploadEditor()} />}
         <section className="marketplace_workspace_panel marketplace_workspace_requirements"><h2>Client Requirements</h2><div><p><b>Document Type</b><br />{marketplaceDisplayRequestTitle || 'Legal Draft'}</p><p><b>Client Brief</b><br />{marketplaceSelectedRequest?.description || 'No client brief was provided for this project.'}</p><div className="marketplace_workspace_requirement_meta"><p><b>Jurisdiction</b><br />{marketplaceSelectedRequest?.jurisdiction || 'Not specified'}</p><p><b>{marketplaceSelectedRequest?.required_by || 'Required by'}</b><br />Required by</p></div></div></section>
         {marketplaceDraftPreviewUrl && marketplacePreviewDraft && <section className="marketplace_workspace_draft_preview"><header><span>▧</span><div><strong>{marketplacePreviewDraft.name}</strong><small>{Marketplace_FormatFileSize(marketplacePreviewDraft.size)} · Uploaded just now</small></div></header><div className="marketplace_workspace_draft_preview_body"><aside><div className="marketplace_workspace_page_thumb"><i /><i /><i /><i /><i /></div><small>Page 1</small><div className="marketplace_workspace_page_thumb"><i /><i /><i /><i /><i /></div><small>Page 2</small><div className="marketplace_workspace_page_thumb"><i /><i /><i /><i /><i /></div><small>Page 3</small></aside><div className="marketplace_workspace_draft_document">{marketplaceIsPdfPreview ? <iframe title={marketplacePreviewDraft.name} src={marketplaceDraftPreviewUrl} /> : <div><strong>Preview unavailable</strong><p>Browser preview is available for PDF files.</p><a href={marketplaceDraftPreviewUrl} download={marketplacePreviewDraft.name}>Download document</a></div>}</div></div></section>}

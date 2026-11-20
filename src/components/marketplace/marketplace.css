@@ -5634,6 +5634,17 @@ body .marketplace_workspace_page.marketplace_workspace_page .marketplace_workspa
   color: #141414;
 }
 
+.marketplace_workspace_page .marketplace_workspace_upload > h2::before {
+  content: "";
+  color: #5f5d58;
+  font: 700 18px/15px Arial, sans-serif;
+  text-align: center;
+}
+
+.marketplace_workspace_page .marketplace_workspace_upload > h2 {
+  font-size: 0 !important;
+}
+
 .marketplace_workspace_upload.marketplace_upload_locked > button,
 .marketplace_workspace_upload.marketplace_upload_locked .marketplace_workspace_submit {
   opacity: 0.55;
@@ -5892,6 +5903,16 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
 
 .marketplace_workspace_requirements p { margin: 0 0 14px; line-height: 1.45; }
 .marketplace_workspace_requirements p:last-child { margin-bottom: 0; }
+
+.marketplace_workspace_requirements p b {
+  display: block;
+  margin-bottom: 7px;
+}
+
+.marketplace_workspace_requirements p br {
+  display: block;
+  content: "";
+}
 .marketplace_workspace_requirement_meta { align-self: start; }
 
 .marketplace_workspace_documents {
