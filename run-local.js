@@ -12,7 +12,7 @@ process.env.CORS_ORIGIN_CLIENT = 'http://localhost:3000,http://localhost:3004,ht
 // Marketplace data must persist in MySQL across API restarts.
 process.env.MARKETPLACE_MEMORY_MODE = 'false';
 process.env.MARKETPLACE_DB_ONLY = 'true';
-process.env.RAZORPAY_LOCAL_TEST_BYPASS = 'true';
+process.env.RAZORPAY_LOCAL_TEST_BYPASS = 'false';
 process.env.MARKETPLACE_DB_HOST = '127.0.0.1';
 process.env.MARKETPLACE_DB_PORT = '3307';
 process.env.MARKETPLACE_DB_NAME = 'juristbot_dev';

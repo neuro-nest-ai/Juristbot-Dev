@@ -387,7 +387,7 @@ exports.getPublishedRequirements = async (req, res) => {
        return res.json(marketplaceMemory.requirements.filter((requirement) => {
         const paymentCompleted = Boolean(requirement.payment_completed);
          const isAdvocateWork = marketplaceMemory.payments.some((payment) => payment.requirement_id === requirement.id && payment.advocate_user_id === userId && ['paid_held', 'completed', 'partially_refunded'].includes(payment.payment_status)) && paymentCompleted && Boolean(requirement.work_started);
-        return isAdvocateWork;
+         return isAdvocateWork && !['awaiting_admin_settlement', 'completed', 'cancelled', 'cancelled_refund_pending', 'cancelled_refunded', 'refund_requested'].includes(String(requirement.status || '').toLowerCase());
        }).map((requirement) => ({ ...requirement, is_work: true, workspace_role: 'advocate', owner_name: requirement.owner_name || (requirement.user_id === -1 ? 'Demo Advocate' : 'Demo Requester') })));
     }
     if (req.query.mode === 'available') {
@@ -397,8 +397,8 @@ exports.getPublishedRequirements = async (req, res) => {
       }).map((requirement) => ({ ...requirement, owner_name: requirement.owner_name || (requirement.user_id === -1 ? 'Demo Advocate' : 'Demo Requester') })));
     }
     if (req.query.mode !== 'available') {
-      return res.json(marketplaceMemory.requirements
-          .filter((requirement) => requirement.status === 'published' && !requirement.payment_completed && (requirement.user_id === userId || process.env.DEMO_AUTH_ENABLED === 'true'))
+       return res.json(marketplaceMemory.requirements
+           .filter((requirement) => requirement.status === 'published' && !requirement.payment_completed && !marketplaceMemory.bids.some((bid) => bid.requirement_id === requirement.id && bid.status === 'accepted') && (requirement.user_id === userId || process.env.DEMO_AUTH_ENABLED === 'true'))
         .map((requirement) => ({ ...requirement, bids: marketplaceMemory.bids.filter((bid) => bid.requirement_id === requirement.id) }))
         .filter((requirement) => requirement.bids.length));
     }
@@ -412,7 +412,8 @@ exports.getPublishedRequirements = async (req, res) => {
       const [requirements] = await db.promise().query(
          `SELECT DISTINCT r.id, r.user_id, r.title, r.description, r.required_by, r.delivery_time, r.revision_attempts, r.notes, r.formats, r.files, r.status, r.payment_completed, r.work_started, r.created_at, 1 AS is_work, 'advocate' AS workspace_role
           FROM marketplace_requirements r INNER JOIN marketplace_payments p ON p.requirement_id = r.id AND p.advocate_user_id = ? AND p.payment_status IN ('paid_held', 'completed', 'partially_refunded')
-            WHERE r.payment_completed = 1 AND r.work_started = 1
+             WHERE r.payment_completed = 1 AND r.work_started = 1
+               AND r.status NOT IN ('awaiting_admin_settlement', 'completed', 'cancelled', 'cancelled_refund_pending', 'cancelled_refunded', 'refund_requested')
           ORDER BY r.created_at DESC`,
         [userId]
       );
@@ -422,8 +423,10 @@ exports.getPublishedRequirements = async (req, res) => {
     const [requirements] = await db.promise().query(
       ownerQuery
           ? `SELECT DISTINCT r.id, r.user_id, r.title, r.description, r.required_by, r.delivery_time, r.revision_attempts, r.notes, r.formats, r.files, r.status, r.payment_completed, r.created_at
-            FROM marketplace_requirements r INNER JOIN marketplace_bids b ON b.requirement_id = r.id
-            WHERE r.status = 'published' AND r.payment_completed = 0 AND r.user_id = ? ORDER BY r.created_at DESC`
+             FROM marketplace_requirements r INNER JOIN marketplace_bids b ON b.requirement_id = r.id
+             WHERE r.status = 'published' AND r.payment_completed = 0 AND r.user_id = ?
+               AND NOT EXISTS (SELECT 1 FROM marketplace_bids accepted WHERE accepted.requirement_id = r.id AND accepted.status = 'accepted')
+             ORDER BY r.created_at DESC`
          : `SELECT r.id, r.user_id, r.title, r.description, r.required_by, r.delivery_time, r.revision_attempts, r.notes, r.formats, r.files, r.status, r.created_at
            FROM marketplace_requirements r
             WHERE r.user_id <> ?
@@ -1287,9 +1290,10 @@ exports.getAdminMarketplaceRequirements = async (req, res) => {
         r.payment_completed, r.work_started, r.created_at,
         (SELECT COUNT(*) FROM marketplace_bids b WHERE b.requirement_id = r.id) AS bid_count,
         (SELECT b.amount FROM marketplace_bids b WHERE b.requirement_id = r.id AND b.status = 'accepted' ORDER BY b.id DESC LIMIT 1) AS accepted_amount,
-        (SELECT p.razorpay_payment_id FROM marketplace_payments p WHERE p.requirement_id = r.id ORDER BY p.id DESC LIMIT 1) AS payment_id
-      FROM marketplace_requirements r ORDER BY r.created_at DESC`);
-    return res.json(rows.map((row) => ({ ...row, requester_name: `Marketplace user #${row.user_id}`, bid_count: Number(row.bid_count || 0), accepted_amount: row.accepted_amount == null ? null : Number(row.accepted_amount) })));
+         (SELECT p.razorpay_payment_id FROM marketplace_payments p WHERE p.requirement_id = r.id ORDER BY p.id DESC LIMIT 1) AS payment_id,
+         COALESCE(u.username, CONCAT('Marketplace user #', r.user_id)) AS requester_name
+       FROM marketplace_requirements r LEFT JOIN chatsignup u ON u.id = r.user_id ORDER BY r.created_at DESC`);
+     return res.json(rows.map((row) => ({ ...row, bid_count: Number(row.bid_count || 0), accepted_amount: row.accepted_amount == null ? null : Number(row.accepted_amount) })));
   } catch (error) {
     console.error('Admin Marketplace requirements error:', error);
     return res.status(500).json({ message: 'Unable to load Marketplace draft posts.' });
@@ -1305,11 +1309,13 @@ exports.getAdminMarketplaceWorkers = async (req, res) => {
     const [rows] = await db.promise().query(`
       SELECT b.id, r.title, b.advocate_user_id AS worker_id,
         b.amount AS payout_amount, b.status, b.created_at,
-        p.advocate_payout_amount, p.razorpay_payment_id AS payment_id, p.payment_status
+        p.advocate_payout_amount, p.razorpay_payment_id AS payment_id, p.payment_status,
+        COALESCE(a.username, CONCAT('Marketplace user #', b.advocate_user_id)) AS worker_name
       FROM marketplace_bids b INNER JOIN marketplace_requirements r ON r.id = b.requirement_id
       LEFT JOIN marketplace_payments p ON p.requirement_id = b.requirement_id AND p.advocate_user_id = b.advocate_user_id
+      LEFT JOIN chatsignup a ON a.id = b.advocate_user_id
       ORDER BY b.created_at DESC`);
-    return res.json(rows.map((row) => ({ ...row, worker_name: Number(row.worker_id) === -1 ? 'Demo Advocate' : `Marketplace user #${row.worker_id}`, payout_amount: Number(row.advocate_payout_amount || row.payout_amount || 0), status: row.payment_status || row.status || 'pending' })));
+     return res.json(rows.map((row) => ({ ...row, payout_amount: Number(row.advocate_payout_amount || row.payout_amount || 0), status: row.payment_status || row.status || 'pending' })));
   } catch (error) {
     console.error('Admin Marketplace workers error:', error);
     return res.status(500).json({ message: 'Unable to load Marketplace workers.' });
@@ -1325,12 +1331,16 @@ exports.getAdminMarketplaceTransactions = async (req, res) => {
     const [rows] = await db.promise().query(`
       SELECT p.id, p.created_at AS date, r.title AS legal_service,
         r.user_id AS requester_id, p.advocate_user_id, r.revision_attempts AS revision,
-        p.gross_amount AS amount, p.razorpay_payment_id AS payment_id,
-        p.razorpay_order_id AS order_id, p.payment_status AS status,
-        p.transfer_status, p.razorpay_refund_id, p.advocate_payout_amount
+       p.gross_amount AS amount, p.razorpay_payment_id AS payment_id,
+       p.razorpay_order_id AS order_id, p.payment_status AS status,
+       p.transfer_status, p.razorpay_refund_id, p.advocate_payout_amount,
+       COALESCE(requester.username, CONCAT('Marketplace user #', r.user_id)) AS requester_name,
+       COALESCE(advocate.username, CONCAT('Marketplace user #', p.advocate_user_id)) AS advocate_name
       FROM marketplace_payments p INNER JOIN marketplace_requirements r ON r.id = p.requirement_id
+      LEFT JOIN chatsignup requester ON requester.id = r.user_id
+      LEFT JOIN chatsignup advocate ON advocate.id = p.advocate_user_id
       ORDER BY p.created_at DESC`);
-    return res.json(rows.map((row) => ({ ...row, requester_name: Number(row.requester_id) === 0 ? 'Demo Requester' : Number(row.requester_id) === -1 ? 'Demo Advocate' : `Marketplace user #${row.requester_id}`, advocate_name: Number(row.advocate_user_id) === -1 ? 'Demo Advocate' : Number(row.advocate_user_id) === 0 ? 'Demo Requester' : `Marketplace user #${row.advocate_user_id}`, amount: Number(row.amount || 0), revision: Number(row.revision || 0), status: row.status || 'pending', payment_method: 'Marketplace payment' })));
+     return res.json(rows.map((row) => ({ ...row, amount: Number(row.amount || 0), revision: Number(row.revision || 0), status: row.status || 'pending', payment_method: 'Marketplace payment' })));
   } catch (error) {
     console.error('Admin Marketplace transactions error:', error);
     return res.status(500).json({ message: 'Unable to load Marketplace transactions.' });
@@ -1379,13 +1389,13 @@ exports.getAdminMarketplaceSettlements = async (req, res) => {
     }
     const db = getPool();
     await ensureMarketplaceTables(db);
-      const [rows] = await db.promise().query(`SELECT p.*, r.title, r.status AS requirement_status,
-        a.username AS advocate_name,
-        CASE WHEN r.status IN ('full_draft_completed', 'awaiting_admin_settlement') THEN 1 ELSE 0 END AS settlement_ready,
-        rr.id AS refund_request_id, rr.reason AS refund_reason, rr.comments AS refund_comments, rr.status AS refund_status
-        FROM marketplace_payments p INNER JOIN marketplace_requirements r ON r.id = p.requirement_id
-        LEFT JOIN chatsignup a ON a.id = p.advocate_user_id
-       LEFT JOIN marketplace_refund_requests rr ON rr.id = (SELECT MAX(id) FROM marketplace_refund_requests WHERE requirement_id = p.requirement_id AND status = 'requested')
+       const [rows] = await db.promise().query(`SELECT p.*, r.title, r.status AS requirement_status,
+         COALESCE(a.username, CONCAT('Marketplace user #', p.advocate_user_id)) AS advocate_name,
+         CASE WHEN r.status IN ('full_draft_completed', 'awaiting_admin_settlement') THEN 1 ELSE 0 END AS settlement_ready,
+         rr.id AS refund_request_id, rr.reason AS refund_reason, rr.comments AS refund_comments, rr.status AS refund_status
+         FROM marketplace_payments p INNER JOIN marketplace_requirements r ON r.id = p.requirement_id
+         LEFT JOIN chatsignup a ON a.id = p.advocate_user_id
+        LEFT JOIN marketplace_refund_requests rr ON rr.id = (SELECT MAX(id) FROM marketplace_refund_requests WHERE requirement_id = p.requirement_id AND status = 'requested')
         WHERE p.payment_status IN ('paid_held', 'cancelled_refund_pending') ORDER BY p.created_at DESC`);
     return res.json(rows);
   } catch (error) {
@@ -1462,8 +1472,8 @@ exports.adminSettleMarketplacePayment = async (req, res) => {
         await db.promise().query('UPDATE marketplace_requirements SET status = ? WHERE id = ?', ['cancelled_refunded', requirementId]);
         await db.promise().query('UPDATE marketplace_refund_requests SET status = ?, comments = ? WHERE id = ?', ['processed', JSON.stringify({ refund_amount: refundAmount, marketplace_fee: marketplaceFee, razorpay_refund_id: refundId, processed_at: new Date().toISOString() }), cancellationRefunds[0].id]);
         await createMarketplaceNotifications(db, [payment.client_user_id], requirementId, 'refund_processed', 'Refund completed', 'Your cancellation refund has been processed successfully.');
-        const [clientUsers] = await db.promise().query('SELECT email FROM chatsignup WHERE id = ?', [payment.client_user_id]);
-        await sendMarketplaceCancellationEmail(clientUsers[0]?.email, `Refund completed for Order #${requirementId}`, `Your refund of ₹${refundAmount.toFixed(2)} has been processed successfully. Marketplace fee deducted: ₹${marketplaceFee.toFixed(2)}.`);
+         const clientEmail = Number(payment.client_user_id) === 0 ? process.env.DEMO_LOGIN_EMAIL : null;
+         if (clientEmail) await sendMarketplaceCancellationEmail(clientEmail, `Refund completed for Order #${requirementId}`, `Your refund of ₹${refundAmount.toFixed(2)} has been processed successfully. Marketplace fee deducted: ₹${marketplaceFee.toFixed(2)}.`);
         return res.status(201).json({ payment_status: 'cancelled_refunded', refund_amount: refundAmount, marketplace_fee: marketplaceFee, payout_amount: 0, razorpay_refund_id: refundId, message: 'Cancellation refund processed.' });
       }
       if (!['full_draft_completed', 'awaiting_admin_settlement'].includes(String(requirements[0].status || '').toLowerCase())) return res.status(409).json({ message: 'Settlement is available after the final draft is completed.' });
