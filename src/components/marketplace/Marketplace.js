@@ -125,7 +125,7 @@ function Marketplace_IsDraftAccepted(status) {
 }
 
 function Marketplace_IsUploadSessionClosed(status) {
-  return ['awaiting_admin_settlement', 'completed', 'refund_requested'].includes(String(status || '').toLowerCase());
+  return ['awaiting_admin_settlement', 'completed', 'cancelled', 'cancelled_refund_pending', 'cancelled_refunded', 'refund_requested'].includes(String(status || '').toLowerCase());
 }
 
 function Marketplace_NotificationStorageKey() {
@@ -1104,7 +1104,7 @@ function Marketplace_AdvocateQuotes({ requestTitle, initialRequirement = null, o
           }
         }));
       }).then((requirements) => {
-        setMarketplaceRequirements(requirements.filter((requirement) => Array.isArray(requirement.bids) && requirement.bids.length));
+         setMarketplaceRequirements(requirements.filter((requirement) => !requirement.payment_completed && !(requirement.bids || []).some((bid) => bid.status === 'accepted') && Array.isArray(requirement.bids) && requirement.bids.length));
       }).catch(() => setMarketplaceRequirements([]));
     }, []);
   useEffect(() => {
@@ -1752,7 +1752,7 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
 
     if (!marketplaceSelectedRequest && marketplaceWorkspaceTab === 'upload') {
     const marketplaceWorkingRequirements = marketplacePublishedRequirements.filter((request) => request.user_id == null || String(request.user_id) !== String(marketplaceCurrentUserId));
-     return <Marketplace_AdvocateRequestList requirements={marketplaceWorkingRequirements} onSelect={(request) => { setMarketplaceSelectedRequest(request); onSelectRequest?.(request); }} onBack={onBack} onNeedDraft={onNeedDraft} onAssignments={onAssignments} onDraftRequest={() => setMarketplaceWorkspaceTab('request')} onReviewBids={() => setMarketplaceWorkspaceTab('bids')} actionLabel="Upload Draft" />;
+     return <Marketplace_AdvocateRequestList requirements={marketplaceWorkingRequirements} onSelect={(request) => { setMarketplaceSelectedRequest(request); onSelectRequest?.(request); }} onBack={onBack} onNeedDraft={onNeedDraft} onAssignments={onAssignments} onDraftRequest={() => { setMarketplaceWorkspaceTab('request'); onWorkspaceTabChange?.('request'); }} onReviewBids={() => { setMarketplaceWorkspaceTab('bids'); onWorkspaceTabChange?.('bids'); }} actionLabel="Upload Draft" />;
   }
 
     const marketplaceSelectDraft = (event) => {
@@ -1916,7 +1916,7 @@ function Marketplace_AdvocateWorkspace({ requestTitle, requirementId, initialTab
        <div className="marketplace_quotes_topbar"><button type="button" onClick={onBack}>← Back to Marketplace</button><div><button type="button" onClick={onNeedDraft}>Need a Legal Draft</button><button type="button" onClick={onAssignments}>My Posts</button><button className="marketplace_quotes_tab_active" type="button">Workspace</button></div></div>
           {marketplaceWorkspaceTab === 'upload' && <><h1>Advocate Workspace</h1><p className="marketplace_workspace_subtitle">Collaborate with your advocate on JB-LM-20261008-001.</p><div className="marketplace_workspace_advocate"><strong>DA</strong><div><h2>Demo Advocate <em><span aria-hidden="true">✓</span> Verified Advocate</em></h2><p>Commercial &amp; Corporate Law</p></div><span><small>ORDER</small><b>{marketplaceDisplayRequestTitle}</b><mark>Draft Status: In Progress</mark></span></div></>}
          {marketplaceWorkspaceTab === 'bids' && <Marketplace_AdvocateQuotes requestTitle={requestTitle} initialRequirement={marketplaceSelectedRequest} hasBids={hasBids} onConfirmPay={onConfirmPay} onWorkspace={() => setMarketplaceWorkspaceTab('bids')} onDraftRequest={() => setMarketplaceWorkspaceTab('request')} onNeedDraft={onNeedDraft} onAssignments={() => setMarketplaceWorkspaceTab('bids')} onBack={onBack} embedded />}
-       <div className="marketplace_workspace_tabs"><button className={marketplaceWorkspaceTab === 'upload' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/uploaddraft'); setMarketplaceWorkspaceTab('upload'); marketplaceUploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Upload a Draft</button><button className={marketplaceWorkspaceTab === 'request' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/draftrequest'); setMarketplaceWorkspaceTab('request'); marketplaceRequestSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Draft Request</button><button className={marketplaceWorkspaceTab === 'bids' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/biddings'); setMarketplaceWorkspaceTab('bids'); }}>Review &amp; Accept Bids</button></div>
+        <div className="marketplace_workspace_tabs"><button className={marketplaceWorkspaceTab === 'upload' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/uploaddraft'); setMarketplaceWorkspaceTab('upload'); onWorkspaceTabChange?.('upload'); marketplaceUploadSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Upload a Draft</button><button className={marketplaceWorkspaceTab === 'request' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/draftrequest'); setMarketplaceWorkspaceTab('request'); onWorkspaceTabChange?.('request'); marketplaceRequestSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Draft Request</button><button className={marketplaceWorkspaceTab === 'bids' ? 'marketplace_workspace_tab_active' : ''} type="button" onClick={() => { setMarketplaceSelectedRequest(null); window.history.replaceState({}, '', '/marketplace/biddings'); setMarketplaceWorkspaceTab('bids'); onWorkspaceTabChange?.('bids'); }}>Review &amp; Accept Bids</button></div>
        {marketplaceRequestAvailable || marketplaceWorkspaceTab === 'upload' ? <><div ref={marketplaceRequestSectionRef} className="marketplace_workspace_summary"><span><small>REQUEST</small><b>{requestTitle || 'Commercial Lease Agreement'}</b></span><span><small>REQUIRED BY</small><b>15 Oct 2026</b></span><button type="button"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21.2571 10.962C21.7311 11.582 21.7311 12.419 21.2571 13.038C19.7641 14.987 16.1821 19 12.0001 19C7.81806 19 4.23606 14.987 2.74306 13.038C2.51211 12.7413 2.38672 12.376 2.74306 10.962C4.23606 9.013 7.81806 5 12.0001 5C16.1821 5 19.7641 9.013 21.2571 10.962Z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="white"/><path d="M15 12C15 13.6569 13.6569 15 12 15C10.3431 15 9 13.6569 9 12C9 10.3431 10.3431 9 12 9C12 9 15 10.3431 15 12Z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="white"/></svg> View</button></div>
             {(marketplaceHistoryDrafts.length > 0 || marketplacePendingRevisionCard) && <Marketplace_VersionHistory revisions={marketplaceHistoryDrafts} revisionLimit={marketplaceRevisionLimit} requested={marketplaceHistoryDrafts.length > 0 || Boolean(marketplacePendingRevisionCard)} pendingRevision={marketplacePendingRevisionCard} onUpload={() => marketplaceDraftInputRef.current?.click()} onView={(revision) => revision.id === 'initial-draft' && marketplaceSubmittedDraft ? marketplaceOpenDraftPreview() : marketplaceOpenRevisionPreview(revision)} onEdit={() => marketplaceOpenUploadEditor()} />}
         <section className="marketplace_workspace_panel marketplace_workspace_requirements"><h2>Client Requirements</h2><div><p><b>Document Type</b><br />{marketplaceDisplayRequestTitle || 'Legal Draft'}</p><p><b>Client Brief</b><br />{marketplaceSelectedRequest?.description || 'No client brief was provided for this project.'}</p><div className="marketplace_workspace_requirement_meta"><p><b>Jurisdiction</b><br />{marketplaceSelectedRequest?.jurisdiction || 'Not specified'}</p><p><b>{marketplaceSelectedRequest?.required_by || 'Required by'}</b><br />Required by</p></div></div></section>
@@ -2155,7 +2155,7 @@ function Marketplace_PostRequirement({ onBack, onReview, onPublish }) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${sessionStorage.getItem('authToken') || ''}`,
       },
-      body: JSON.stringify({ ...marketplaceFormValues, formats: marketplaceSelectedFormats, files: fileMetadata }),
+       body: JSON.stringify({ ...marketplaceFormValues, formats: marketplaceSelectedFormats, files: fileMetadata, fileMetadata }),
     });
     const result = await Marketplace_ReadResponse(response);
     if (!response.ok) throw new Error(result.message || 'Unable to publish the requirement.');
@@ -2372,7 +2372,7 @@ export default function Marketplace() {
     const marketplacePathFinalDraftId = marketplacePath.match(/\/uploaddraft\/submission\/(\d+)\/final/)?.[1] || null;
     const marketplacePathOrderId = marketplacePath.match(/\/orders\/(\d+)/)?.[1] || null;
     const marketplaceInitialView = new URLSearchParams(window.location.search).get('view');
-    const marketplaceInitialWorkspace = marketplacePath.includes('/uploaddraft') || marketplacePath.includes('/biddings');
+    const marketplaceInitialWorkspace = marketplacePath.includes('/uploaddraft') || marketplacePath.includes('/draftrequest') || marketplacePath.includes('/biddings');
     const marketplacePathView = marketplacePath.includes('/notifications') ? 'notifications' : marketplacePath.includes('/wallet') ? 'wallet' : marketplacePath.includes('/requirement/review') ? 'review' : marketplacePath.includes('/requirement') ? 'requirement' : marketplacePathDraftReviewId ? 'draft-review' : marketplacePathFinalDraftId ? 'final-draft' : marketplacePath.includes('/posts/') && marketplacePath.includes('/final') ? 'final-draft' : marketplacePath.includes('/posts/') && marketplacePath.includes('/review') ? 'draft-review' : marketplacePath.includes('/posts/') ? 'post-details' : marketplacePath.includes('/posts') ? 'posts' : marketplacePath.includes('/orders/') && marketplacePath.includes('/track') ? 'track-order' : marketplacePath.includes('/payment/failure') ? 'payment-failure' : marketplacePath.includes('/quotes/') ? 'quotes' : marketplaceInitialView === 'posts' ? 'posts' : marketplaceInitialView === 'workspace' || marketplaceInitialWorkspace ? 'workspace' : marketplaceInitialView === 'requirement' ? 'requirement' : marketplaceInitialView === 'quotes' ? 'quotes' : 'marketplace';
     const [marketplaceView, setMarketplaceView] = useState(marketplacePathView);
    const [marketplaceSelectedPost, setMarketplaceSelectedPost] = useState(() => marketplacePathPostId || marketplacePathDraftReviewId || marketplacePathFinalDraftId || marketplacePathOrderId ? { id: Number(marketplacePathPostId || marketplacePathDraftReviewId || marketplacePathFinalDraftId || marketplacePathOrderId) } : null);
@@ -2394,7 +2394,7 @@ export default function Marketplace() {
   const [marketplacePostedRequirementId, setMarketplacePostedRequirementId] = useState(() => sessionStorage.getItem('marketplacePostedRequirementId') || null);
      const [marketplaceSelectedWorkspaceRequest, setMarketplaceSelectedWorkspaceRequest] = useState(() => marketplacePathSubmissionId ? { id: Number(marketplacePathSubmissionId) } : marketplacePathBiddingId ? { id: Number(marketplacePathBiddingId) } : marketplacePathQuoteId ? { id: Number(marketplacePathQuoteId) } : marketplacePath.includes('/biddings') ? null : Marketplace_ReadSessionJson('marketplaceBiddingSession'));
     const [marketplaceHasBids, setMarketplaceHasBids] = useState(true);
-    const [marketplaceWorkspaceTab, setMarketplaceWorkspaceTab] = useState(marketplacePath.includes('/biddings') ? 'bids' : 'upload');
+     const [marketplaceWorkspaceTab, setMarketplaceWorkspaceTab] = useState(marketplacePath.includes('/biddings') ? 'bids' : marketplacePath.includes('/draftrequest') ? 'request' : 'upload');
      useEffect(() => {
       if (marketplaceWorkspaceTab === 'bids' || marketplacePath.includes('/biddings')) sessionStorage.removeItem('marketplaceBiddingSession');
       if (marketplaceView === 'workspace' && !marketplaceSelectedWorkspaceRequest) {
@@ -2436,7 +2436,7 @@ export default function Marketplace() {
         : marketplaceView === 'track-order' ? `/marketplace/orders/${selectedPostId || ''}/track`.replace('/orders//', '/orders/')
         : marketplaceView === 'payment-failure' ? '/marketplace/payment/failure'
         : marketplaceView === 'quotes' ? selectedWorkspaceId ? `/marketplace/quotes/${selectedWorkspaceId}` : '/marketplace/quotes'
-        : marketplaceView === 'workspace' ? marketplaceWorkspaceTab === 'bids' ? selectedWorkspaceId ? `/marketplace/biddings/${selectedWorkspaceId}` : '/marketplace/biddings' : selectedWorkspaceId ? `/marketplace/uploaddraft/submission/${selectedWorkspaceId}` : '/marketplace/uploaddraft'
+        : marketplaceView === 'workspace' ? marketplaceWorkspaceTab === 'bids' ? selectedWorkspaceId ? `/marketplace/biddings/${selectedWorkspaceId}` : '/marketplace/biddings' : marketplaceWorkspaceTab === 'request' ? '/marketplace/draftrequest' : selectedWorkspaceId ? `/marketplace/uploaddraft/submission/${selectedWorkspaceId}` : '/marketplace/uploaddraft'
         : '/marketplace';
       if (window.location.pathname !== nextPath) navigate(nextPath, { replace: true });
     }, [marketplaceView, marketplaceWorkspaceTab, marketplaceSelectedWorkspaceRequest, marketplaceSelectedPost, marketplacePostedTitle, marketplacePostedRequirementId, navigate]);

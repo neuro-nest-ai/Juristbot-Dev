@@ -6975,6 +6975,16 @@ body:not(#_):not(#_) .marketplace_workspace_page.marketplace_workspace_page .mar
   white-space: nowrap;
 }
 
+.marketplace_project_selector_list .marketplace_quotes_empty p {
+  overflow: visible;
+  max-width: 440px;
+  margin: 8px auto 0;
+  font-size: 13px;
+  line-height: 150%;
+  text-align: center;
+  white-space: normal;
+}
+
 .marketplace_project_selector_list button,
 .marketplace_project_back {
   flex: 0 0 auto;
