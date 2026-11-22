@@ -19,6 +19,7 @@
     "cross-env": "^7.0.3",
     "date-fns": "^3.6.0",
     "dayjs": "^1.11.21",
+    "docx-preview": "^0.4.1",
     "dotenv": "^16.4.5",
     "env-cmd": "^10.1.0",
     "jwt-decode": "^4.0.0",
@@ -53,6 +54,16 @@
     "build:prod": "env-cmd -f .env.prod react-scripts build",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
+  },
+  "jest": {
+    "moduleNameMapper": {
+      "^react-markdown$": "<rootDir>/src/test-mocks/reactMarkdown.js",
+      "^remark-gfm$": "<rootDir>/src/test-mocks/remarkGfm.js",
+      "^rehype-raw$": "<rootDir>/src/test-mocks/rehypeRaw.js",
+      "^mermaid$": "<rootDir>/src/test-mocks/mermaid.js",
+      "^markmap-lib$": "<rootDir>/src/test-mocks/markmapLib.js",
+      "^markmap-view$": "<rootDir>/src/test-mocks/markmapView.js"
+    }
   },
   "eslintConfig": {
     "extends": [
