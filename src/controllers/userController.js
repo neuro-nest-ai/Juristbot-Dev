@@ -17,6 +17,28 @@ function generateOtp() {
   return otp.toString();
 }
 
+async function ensureReviewsTable() {
+  await db.promise().query(`
+    CREATE TABLE IF NOT EXISTS lawyer_reviews (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      lawyer_id INT NOT NULL,
+      requirement_id INT NULL,
+      reviewer_name VARCHAR(255) NOT NULL,
+      review_text TEXT NOT NULL,
+      rating TINYINT UNSIGNED NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_lawyer_reviews_lawyer (lawyer_id),
+      INDEX idx_lawyer_reviews_requirement (requirement_id)
+    )
+  `);
+  try {
+    await db.promise().query('ALTER TABLE lawyer_reviews ADD COLUMN requirement_id INT NULL AFTER lawyer_id');
+    await db.promise().query('ALTER TABLE lawyer_reviews ADD INDEX idx_lawyer_reviews_requirement (requirement_id)');
+  } catch (error) {
+    if (!/duplicate column|duplicate key name/i.test(error.message || '')) throw error;
+  }
+}
+
 async function sendOtpSms(mobile_no, otp, username) {
   const smsUrl = `http://app.mydreamstechnology.in/vb/apikey.php?apikey=COjI30bE6jtsHh6W&senderid=JURBOT&number=${mobile_no}&message=Dear ${username}, Welcome to JuristBot. Enter OTP ${otp} to register and start your legal journey with us. Please Don't Share With Anyone. OTP valid only for 30min.`;
   try {
@@ -1030,17 +1052,18 @@ exports.getmemberlisting = async (req, res) => {
 
 
 exports.submitReview = async (req, res) => {
-  const { lawyer_id, reviewer_name, review_text, rating } = req.body;
+  const { lawyer_id, requirement_id, reviewer_name, review_text, rating } = req.body;
 
   if (!lawyer_id || !reviewer_name || !review_text || !rating) {
     return res.status(400).json({ error: 'All fields required' });
   }
 
   try {
+    await ensureReviewsTable();
     await db.promise().query(
-      `INSERT INTO lawyer_reviews (lawyer_id, reviewer_name, review_text, rating) 
-       VALUES (?, ?, ?, ?)`,
-      [lawyer_id, reviewer_name, review_text, rating]
+      `INSERT INTO lawyer_reviews (lawyer_id, requirement_id, reviewer_name, review_text, rating)
+       VALUES (?, ?, ?, ?, ?)`,
+      [lawyer_id, requirement_id || null, reviewer_name, review_text, rating]
     );
     return res.status(200).json({ message: 'Review submitted successfully' });
   } catch (err) {
@@ -1052,6 +1075,7 @@ exports.submitReview = async (req, res) => {
 exports.getReviews = async (req, res) => {
   const { lawyer_id } = req.query;
   try {
+    await ensureReviewsTable();
     const [rows] = await db.promise().query(
       `SELECT reviewer_name, review_text, rating, created_at 
        FROM lawyer_reviews WHERE lawyer_id = ? ORDER BY created_at DESC`,

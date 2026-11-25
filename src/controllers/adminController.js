@@ -147,6 +147,42 @@ exports.initiateAdminMarketplacePayout = async (req, res) => {
   });
 };
 
+exports.createAdminMarketplacePaymentOrder = async (req, res) => {
+  const transactionId = String(req.params.id || '').trim();
+  const amount = Number(req.body?.amount);
+  if (!transactionId || !Number.isFinite(amount) || amount <= 0) {
+    return res.status(400).json({ message: 'Transaction and a valid amount are required.' });
+  }
+  try {
+    const razorpay = await getRazorpay();
+    const order = await razorpay.orders.create({
+      amount: Math.round(amount * 100),
+      currency: 'INR',
+      receipt: `admin_marketplace_${transactionId}_${Date.now()}`,
+      notes: { transaction_id: transactionId, source: 'admin_marketplace' },
+    });
+    return res.status(201).json({ order_id: order.id, amount: order.amount, currency: order.currency, key_id: await getRazorpayKeyId() });
+  } catch (error) {
+    console.error('Admin Razorpay order error:', error);
+    if (process.env.NODE_ENV === 'Dev' && process.env.ADMIN_RAZORPAY_LOCAL_TEST === 'true') {
+      try {
+        delete require.cache[require.resolve('../utils/razorpayvalut')];
+        const { getRazorpay: getFreshRazorpay, getRazorpayKeyId: getFreshRazorpayKeyId } = require('../utils/razorpayvalut');
+        const freshOrder = await (await getFreshRazorpay()).orders.create({
+          amount: Math.round(amount * 100),
+          currency: 'INR',
+          receipt: `admin_marketplace_${transactionId}_${Date.now()}`,
+          notes: { transaction_id: transactionId, source: 'admin_marketplace' },
+        });
+        return res.status(201).json({ order_id: freshOrder.id, amount: freshOrder.amount, currency: freshOrder.currency, key_id: await getFreshRazorpayKeyId() });
+      } catch (retryError) {
+        console.error('Admin Razorpay retry error:', retryError);
+      }
+    }
+    return res.status(500).json({ message: 'Unable to open Razorpay test checkout.' });
+  }
+};
+
 
 exports.updateAdmin = (req, res) => {
   const { username, email, mobile_no, address } = req.body;

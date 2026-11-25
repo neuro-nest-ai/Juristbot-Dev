@@ -4,7 +4,7 @@ process.env.PORT = process.env.PORT || '3002';
 process.env.DEMO_AUTH_ENABLED = 'true';
 process.env.DEMO_LOGIN_EMAIL = 'steffi.francis98@gmail.com';
 process.env.DEMO_LOGIN_PASSWORD = 'Demo@12345';
-process.env.DEMO_ADVOCATE_LOGIN_EMAIL = 'demo.advocate@juristbot.local';
+process.env.DEMO_ADVOCATE_LOGIN_EMAIL = 'steffi.francis98@gmail.com';
 process.env.DEMO_ADMIN_NOTIFICATION_EMAIL = 'steffi@neuronestai.in';
 process.env.DEMO_ADMIN_LOGIN_EMAIL = 'demo.admin@juristbot.local';
 process.env.DEMO_ADMIN_LOGIN_PASSWORD = 'Admin@12345';
@@ -12,7 +12,11 @@ process.env.CORS_ORIGIN_CLIENT = 'http://localhost:3000,http://localhost:3004,ht
 // Marketplace data must persist in MySQL across API restarts.
 process.env.MARKETPLACE_MEMORY_MODE = 'false';
 process.env.MARKETPLACE_DB_ONLY = 'true';
+// Local demo settlement uses the marketplace test branch, never a real transfer.
 process.env.RAZORPAY_LOCAL_TEST_BYPASS = 'false';
+process.env.ADMIN_RAZORPAY_LOCAL_TEST = 'true';
+process.env.RAZORPAY_CHECKOUT_KEY_ID = 'rzp_test_1DP5mmOlF5G5ag';
+process.env.RAZORPAY_ROUTE_ACCOUNT_ID = 'acc_test_demo_advocate';
 process.env.MARKETPLACE_DB_HOST = '127.0.0.1';
 process.env.MARKETPLACE_DB_PORT = '3307';
 process.env.MARKETPLACE_DB_NAME = 'juristbot_dev';
