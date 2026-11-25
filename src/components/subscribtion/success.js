@@ -2,6 +2,18 @@ import React from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import './res.css';
 import fort from'../Assets/Animation.gif'
+import { downloadMarketplaceReceipt } from '../../utils/marketplaceReceipt';
+
+
+const marketplaceCanDownloadReceipt = () => {
+  try {
+    const token = sessionStorage.getItem('authToken') || localStorage.getItem('authToken');
+    const role = token ? String(JSON.parse(atob(token.split('.')[1])).role || '').toLowerCase() : '';
+    return role !== 'advocate';
+  } catch (error) {
+    return true;
+  }
+};
 
 const PaymentSuccess = ({ paymentOverride = null, onTryAgain, onChangePaymentMethod, onBackToQuotes }) => {
   const location = useLocation();
@@ -61,7 +73,7 @@ const PaymentSuccess = ({ paymentOverride = null, onTryAgain, onChangePaymentMet
             <p><span>Status</span><strong><mark>Order Confirmed</mark></strong></p>
           </section>
           <button className="marketplace-payment-success-back" type="button" onClick={() => navigate('/marketplace')}>Back</button>
-          <button className="marketplace-payment-success-receipt" type="button" onClick={() => window.print()}>⇩ &nbsp; Download Payment Receipt</button>
+           {marketplaceCanDownloadReceipt() && <button className="marketplace-payment-success-receipt" type="button" onClick={() => downloadMarketplaceReceipt(payment)}>⇩ &nbsp; Download Payment Receipt</button>}
         </main>
       </div>
     );

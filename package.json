@@ -85,6 +85,7 @@
   },
   "devDependencies": {
     "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
-    "env-cmd": "^11.0.0"
+    "env-cmd": "^11.0.0",
+    "playwright": "^1.65.1"
   }
 }
