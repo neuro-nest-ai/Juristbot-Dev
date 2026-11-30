@@ -1,7 +1,7 @@
-import React, { useState, useEffect,useCallback,useRef  } from "react";
-import logoImage from "../assetes/images/logojuristbot.svg";
+import React, { useState, useEffect, useCallback } from "react";
+import Navbar from "../Navbar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faBars,faXmark, faLocationDot, faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
+import { faLocationDot, faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons";
 import { Link } from "react-router-dom";
 import "./listing.css";
 import Lawdata from "./lawcat.json";
@@ -9,92 +9,51 @@ import location from "../listing/location.svg";
 import axios from "axios";
 import config from "../../components/config/config";
 
-function Navbar() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const panelRef = useRef(null);
-  const togglerRef = useRef(null);
+const isBlank = (v) =>
+  v === null || v === undefined || String(v).trim() === "" || String(v).toLowerCase() === "null";
 
-  useEffect(() => {
-    if (!isMenuOpen) return;
+// Photo, or a coloured initials box when the photo is missing / broken
+const avatarColors = ["#FFAE00", "#6366F1", "#10B981", "#F97316", "#06B6D4", "#8B5CF6"];
 
-    const handleOutside = (e) => {
-      if (
-        panelRef.current &&
-        !panelRef.current.contains(e.target) &&
-        togglerRef.current &&
-        !togglerRef.current.contains(e.target)
-      ) {
-        setIsMenuOpen(false);
-      }
-    };
+function LawyerAvatar({ src, name }) {
+  const [failed, setFailed] = useState(false);
+  const cleanName = (name || "").trim();
 
-    const handleEsc = (e) => {
-      if (e.key === "Escape") setIsMenuOpen(false);
-    };
+  if (!isBlank(src) && !failed) {
+    return <img src={src} alt={cleanName} onError={() => setFailed(true)} />;
+  }
 
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [isMenuOpen]);
-
-  const closeMenu = () => setIsMenuOpen(false);
-
-  const links = [
-    ["/#about", "About"],
-    ["/#pricing", "Pricing"],
-    ["/dpdpshield", "DPDP Shield"],
-    ["/course", "Legal Courses"],
-    ["/list-lawyers", "Listing"],
-    ["/#contact", "Contact us"],
-  ];
+  const initials = cleanName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("") || "A";
+  const color = avatarColors[(cleanName.charCodeAt(0) || 0) % avatarColors.length];
 
   return (
-    <nav className="navbar navbar-expand-xl navbar-dark bg-dark nav-bar-cls">
-      <div className="container-fluid jb-nav-inner">
-        <div className="jb-logo-wrap">
-          <img src={logoImage} alt="logo" className="landinglogo" />
-        </div>
-
-        <button
-          ref={togglerRef}
-          type="button"
-          className="navbar-toggler navbar-toggler_2"
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-          aria-controls="listingNav"
-          aria-expanded={isMenuOpen}
-          aria-label="Toggle navigation"
-        >
-          <FontAwesomeIcon icon={isMenuOpen ? faXmark : faBars} />
-        </button>
-
-        <div
-          ref={panelRef}
-          id="listingNav"
-          className={`collapse navbar-collapse jb-menu-panel ${isMenuOpen ? "show" : ""}`}
-        >
-          <ul className="navbar-nav jb-nav-list">
-            {links.map(([href, label]) => (
-              <li key={label} className="nav-item nav-cls">
-                <a className="nav-link" href={href} onClick={closeMenu}>
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-
-          <div className="massnav">
-            <Link to="/login" onClick={closeMenu}>
-              <button type="button" className="juristbotAIbtn">Login</button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    </nav>
+    <div
+      aria-label={cleanName}
+      style={{
+        width: 120,
+        height: 140,
+        borderRadius: 6,
+        background: `${color}22`,
+        color,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        fontSize: 40,
+        fontWeight: 700,
+        fontFamily: "'Figtree', sans-serif",
+        flexShrink: 0,
+      }}
+    >
+      {initials}
+    </div>
   );
 }
+
 const uniqueSpecialists = [...new Set(Lawdata.specialists)];
 
 const renderStars = (rating) => (
@@ -109,18 +68,38 @@ const renderStars = (rating) => (
 function Listing() {
   const [lawyers, setLawyers] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [searchCity, setSearchCity] = useState("");
+  const [searchCity, setSearchCity] = useState("");     // text in the box
+  const [activeQuery, setActiveQuery] = useState("");   // what results are shown for
   const [selectedCategory, setSelectedCategory] = useState("");
   const [geoState, setGeoState] = useState("");
   const [geoTown, setGeoTown] = useState("");
-  const [locationStatus, setLocationStatus] = useState(""); // for user feedback
+  const [locationStatus, setLocationStatus] = useState("");
 
+  // params: { search } from the search box, or { town, state } from geo-detect
+  const fetchLawyers = useCallback(async (params = {}) => {
+    try {
+      setLoading(true);
+      const response = await axios.get(
+        `${config.apiBaseUrl}/auth/getmemberlisting`,
+        { params }
+      );
+      setLawyers(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      if (error.response?.status === 404) {
+        setLawyers([]);
+      } else {
+        console.error("Failed to fetch lawyers:", error);
+        setLawyers([]);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
-  // Step 1: Get coordinates → Step 2: Reverse geocode → Step 3: Fetch lawyers
+  // Step 1: Get coordinates -> Step 2: Reverse geocode -> Step 3: Fetch lawyers
   const detectLocationAndFetch = useCallback(() => {
     if (!navigator.geolocation) {
-      console.warn("Geolocation not supported");
-      fetchLawyers(); // fallback: fetch all
+      fetchLawyers();
       return;
     }
 
@@ -130,117 +109,80 @@ function Listing() {
       async (position) => {
         const { latitude, longitude } = position.coords;
         try {
-          // Using OpenStreetMap Nominatim (free, no API key needed)
           const geoRes = await axios.get(
-            `https://nominatim.openstreetmap.org/reverse`,
+            "https://nominatim.openstreetmap.org/reverse",
             {
-              params: {
-                lat: latitude,
-                lon: longitude,
-                format: "json",
-              },
-              headers: {
-                "Accept-Language": "en", // always get English names
-              },
+              params: { lat: latitude, lon: longitude, format: "json" },
+              headers: { "Accept-Language": "en" },
             }
           );
 
-          const address = geoRes.data.address;
-
-          // Nominatim returns different keys depending on region.
-          // For India: county = district, state = state
+          const address = geoRes.data.address || {};
           const detectedTown =
-            address.state_district ||        // District (most Indian regions)
+            address.state_district ||
             address.city_district ||
-            address.suburb ||
             address.city ||
             address.town ||
+            address.suburb ||
             address.village ||
             "";
-
           const detectedState = address.state || "";
 
           setGeoTown(detectedTown);
           setGeoState(detectedState);
           setLocationStatus("");
 
-          // Pre-fill the search box with detected district
-          setSearchCity(detectedTown);
-
-          // Fetch lawyers filtered by detected location
-          fetchLawyers(detectedTown, detectedState);
+          // Same-town lawyers first, then rest of the state (backend handles order)
+          fetchLawyers({ town: detectedTown, state: detectedState });
         } catch (err) {
           console.error("Reverse geocoding failed:", err);
           setLocationStatus("");
-          fetchLawyers(); // fallback: fetch all
+          fetchLawyers();
         }
       },
       (err) => {
         console.warn("Location permission denied or error:", err.message);
         setLocationStatus("");
-        fetchLawyers(); // fallback: fetch all
+        fetchLawyers();
       },
       { timeout: 8000 }
     );
-  }, []);
+  }, [fetchLawyers]);
 
-  
   useEffect(() => {
     detectLocationAndFetch();
   }, [detectLocationAndFetch]);
 
-  const fetchLawyers = async (town = "", state = "") => {
-    try {
-      setLoading(true);
-      const params = {};
-      if (town)  params.town  = town;
-      if (state) params.state = state;
+  // Location filtering is done by the API; only category is filtered here
+  const filteredLawyers = lawyers.filter((l) =>
+    selectedCategory ? l.law_specialists?.includes(selectedCategory) : true
+  );
 
-      const response = await axios.get(
-        `${config.apiBaseUrl}/auth/getmemberlisting`,
-        { params }
-      );
-      setLawyers(response.data);
-    } catch (error) {
-      // If 404 (no profiles found for location), clear the list gracefully
-      if (error.response?.status === 404) {
-        setLawyers([]);
-      } else {
-        console.error("Failed to fetch lawyers:", error);
-      }
-    } finally {
-      setLoading(false);
+  const handleSearchChange = (e) => {
+    const value = e.target.value;
+    setSearchCity(value);
+    // Cleared the box (x button / backspace) -> show everyone again
+    if (value.trim() === "") {
+      setActiveQuery("");
+      setGeoTown("");
+      setGeoState("");
+      fetchLawyers();
     }
   };
 
-  // Client-side filter (for category dropdown & manual search refinement)
-  const filteredLawyers = lawyers.filter((l) => {
-    const cityMatch = searchCity
-      ? l.town?.toLowerCase().includes(searchCity.toLowerCase()) ||
-        l.state?.toLowerCase().includes(searchCity.toLowerCase())
-      : true;
-
-    const categoryMatch = selectedCategory
-      ? l.law_specialists?.includes(selectedCategory)
-      : true;
-
-    return cityMatch && categoryMatch;
-  });
-
-  // When user manually types in search box, re-fetch from API
-  const handleSearchChange = (e) => {
-    setSearchCity(e.target.value);
-  };
-
   const handleSearchSubmit = () => {
-    fetchLawyers(searchCity, "");
+    const q = searchCity.trim();
+    setActiveQuery(q);
+    setGeoTown("");
+    setGeoState("");
+    fetchLawyers(q ? { search: q } : {});
   };
 
   return (
     <div className="main-container">
       <div className="container-fluid"><Navbar /></div>
       <div className="container-main">
-        <div className="lawyer-heading-top">
+        <div className="lawyerlist-heading-top">
           <h2 className="lawyer-name-listing">Find A Lawyer</h2>
           {/* Show detected location as a subtle badge */}
           {geoTown && (
@@ -290,7 +232,7 @@ function Listing() {
           <div className="search-header-ls">
             <h2>
               Showing Results
-              {searchCity && <> for: <span className="location-highlight-ls">{searchCity}</span></>}
+              {activeQuery && <> for: <span className="location-highlight-ls">{activeQuery}</span></>}
               <span className="ms-2 text-muted" style={{ fontSize: "14px" }}>
                 ({filteredLawyers.length} found)
               </span>
@@ -307,18 +249,24 @@ function Listing() {
                 <div key={lawyer.id} className="lawyer-card-ls">
                   <div className="card-content-ls">
                     <div className="lawyer-image-ls">
-                      <img src={lawyer.profile_img} alt={lawyer.username} />
+                      <LawyerAvatar src={lawyer.profile_img} name={lawyer.username} />
                     </div>
                     <div className="lawyer-details-ls">
                       <h3 className="lawyer-name-ls mb-0">Adv. {lawyer.username}</h3>
                       <div className="tags-ls">
-                        <span className="tag-ls specialization-ls">{lawyer.role}</span>
+                        <span className="tag-ls specialization-ls">{isBlank(lawyer.role) ? "Advocate" : lawyer.role}</span>
                       </div>
                       {renderStars(4.5)}
-                      <p className="description-ls mb-0">{lawyer.about?.slice(0, 80)}...</p>
+                      <p className="description-ls mb-0">
+                        {isBlank(lawyer.about)
+                          ? "Dedicated legal professional offering clear, reliable and client-focused legal guidance."
+                          : lawyer.about.length > 80
+                            ? `${lawyer.about.slice(0, 80)}...`
+                            : lawyer.about}
+                      </p>
                       <p className="location-ls mb-0">
                         <i className="icon-ls"><img src={location} alt="Location" /></i>
-                        {lawyer.town}, {lawyer.state}
+                        {[lawyer.town, lawyer.state].filter((v) => !isBlank(v)).join(", ") || "India"}
                       </p>
                     </div>
                     <Link to={`/listingview/${lawyer.id}`}>

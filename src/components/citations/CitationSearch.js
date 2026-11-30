@@ -2,9 +2,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faMagnifyingGlass } from '@fortawesome/free-solid-svg-icons';
+import { useAuth } from '../AuthContext';
 import { citationsApi } from './Citationsapi';
 import { Loader, ErrorBox, Empty, PageHeader, Segmented } from '../ecourt/EcourtUi';
-import { UsageBadge, PoweredBy, JudgmentRow } from './Citationui';
+import { UsageBadge, PoweredBy } from './Citationui';
+import CitationResult from './CitationResult';
+import CitationRecent from './Citationrecent';
 import VerifyCitation from './VerifyCitation';
 
 const COURTS = [
@@ -15,6 +18,8 @@ const COURTS = [
 ];
 
 export default function CitationSearch() {
+  const { user } = useAuth();
+  const userid = user?.id;
   const [params, setParams] = useSearchParams();
   const mode = params.get('mode') === 'verify' ? 'verify' : 'search';
   const q = params.get('q') || '';
@@ -23,7 +28,7 @@ export default function CitationSearch() {
   const to = params.get('to') || '';
   const page = Math.max(0, Number(params.get('page')) || 0);
 
-  // form fields (only applied to the URL on submit)
+  // form fields (applied to the URL on submit)
   const [text, setText] = useState(q);
   const [courtSel, setCourtSel] = useState(court);
   const [fromSel, setFromSel] = useState(from);
@@ -31,36 +36,40 @@ export default function CitationSearch() {
   const [showDates, setShowDates] = useState(Boolean(from || to));
 
   const [data, setData] = useState(null);
-  const [usage, setUsage] = useState(null);
+  const [balance, setBalance] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    citationsApi.usage().then(setUsage).catch(() => {});
-  }, []);
+    if (!userid) return;
+    citationsApi.usage(userid).then(setBalance).catch(() => {});
+  }, [userid]);
+
+  // keep the form in step with the URL (e.g. after clicking a recent search)
+  useEffect(() => { setText(q); setCourtSel(court); }, [q, court]);
 
   const run = useCallback(async () => {
-    if (!q) { setData(null); return; }
+    if (!q || !userid) { setData(null); return; }
     setLoading(true);
     setError(null);
     try {
-      const r = await citationsApi.search({ q, court, from, to, page });
+      const r = await citationsApi.search(userid, { q, court, from, to, page });
       setData(r);
-      if (r.usage) setUsage(r.usage);
+      if (r.balance) setBalance(r.balance);
     } catch (e) {
       setError(e);
       setData(null);
     } finally {
       setLoading(false);
     }
-  }, [q, court, from, to, page]);
+  }, [userid, q, court, from, to, page]);
 
   useEffect(() => { run(); }, [run]);
 
   const submit = (e) => {
     e.preventDefault();
     const t = text.trim();
-    if (t.length < 2) { setError({ code: 'INVALID_INPUT', message: 'Type at least 2 characters.' }); return; }
+    if (t.length < 2) { setError(new Error('Type at least 2 characters.')); return; }
     const next = { q: t };
     if (courtSel !== 'all') next.court = courtSel;
     if (showDates && fromSel) next.from = fromSel;
@@ -78,33 +87,32 @@ export default function CitationSearch() {
   const setMode = (m) => setParams(m === 'verify' ? { mode: 'verify' } : (q ? { q } : {}));
 
   const results = data ? data.results : [];
+  const prices = balance && balance.prices;
 
   return (
     <div className="cite-page">
       <PageHeader title="Citations" subtitle="Search Indian judgments and see what each one cites and who cites it.">
-        <UsageBadge usage={usage} />
+        <UsageBadge usage={balance} />
         <Segmented label="Citations mode" value={mode} onChange={setMode}
           options={[{ value: 'search', label: 'Search judgments' }, { value: 'verify', label: 'Verify a citation' }]} />
       </PageHeader>
 
       {mode === 'verify' ? (
-        <VerifyCitation onUsage={setUsage} />
+        <VerifyCitation onBalance={setBalance} prices={prices} />
       ) : (
         <>
           <form className="ec-card mb-3" onSubmit={submit} noValidate>
             <label htmlFor="cite-q" className="ec-label">Case name, section, topic or citation</label>
-            <div className="d-flex flex-wrap gap-2">
-              <input id="cite-q" className="form-control flex-grow-1 cite-q" value={text} maxLength={300}
+            <div className="cite-row">
+              <input id="cite-q" className="form-control cite-q" value={text} maxLength={300}
                 placeholder='e.g. right to privacy, "Section 498A", Puttaswamy'
                 onChange={(e) => setText(e.target.value)} />
               <select className="form-select cite-court" aria-label="Court" value={courtSel} onChange={(e) => setCourtSel(e.target.value)}>
                 {COURTS.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
               </select>
-              <button type="submit" className="btn btn-ec px-4" disabled={loading}>
-                <FontAwesomeIcon icon={faMagnifyingGlass} /> Search
-              </button>
             </div>
-            <div className="mt-2">
+
+            <div className="cite-row cite-row-bottom mt-2">
               {showDates ? (
                 <div className="d-flex flex-wrap align-items-end gap-2">
                   <div>
@@ -120,13 +128,19 @@ export default function CitationSearch() {
               ) : (
                 <button type="button" className="btn btn-link ec-link p-0" onClick={() => setShowDates(true)}>+ Date range</button>
               )}
+              <button type="submit" className="btn btn-ec px-4 cite-search-btn" disabled={loading}>
+                <FontAwesomeIcon icon={faMagnifyingGlass} /> Search
+              </button>
             </div>
             <div className="small ec-muted mt-2">
               Tip: put exact phrases in quotes. Repeat searches and saved judgments are free.
             </div>
           </form>
 
-          <ErrorBox error={error} onRetry={error && error.code !== 'DAILY_LIMIT' && error.code !== 'INVALID_INPUT' ? run : undefined} />
+          <ErrorBox error={error} onRetry={error && error.status >= 500 ? run : undefined} />
+          {error && error.code === 'INSUFFICIENT_BALANCE' && (
+            <p className="small ec-muted">Repeat searches and saved judgments are still free. <Link to="/Subscription" className="ec-link">Recharge</Link></p>
+          )}
 
           {loading && <Loader label="Searching judgments…" />}
 
@@ -140,8 +154,7 @@ export default function CitationSearch() {
                   {data.cached && <span>Saved result · free</span>}
                 </div>
                 {results.map((r) => (
-                  <JudgmentRow key={r.tid} LinkComponent={Link} to={`/citations/doc/${r.tid}`}
-                    title={r.title} court={r.court} date={r.date} snippet={r.snippet} citedBy={r.numCitedBy} />
+                  <CitationResult key={r.tid} userId={userid} result={r} query={q} prices={prices} onBalance={setBalance} />
                 ))}
                 <div className="d-flex justify-content-between mt-3">
                   <button type="button" className="btn btn-ec-outline" disabled={page === 0} onClick={() => goPage(page - 1)}>Previous</button>
@@ -152,9 +165,7 @@ export default function CitationSearch() {
             )
           )}
 
-          {!loading && !data && !error && (
-            <Empty>Search by case name, section, topic or citation to get started.</Empty>
-          )}
+          {!loading && !data && !error && <CitationRecent userId={userid} />}
         </>
       )}
 

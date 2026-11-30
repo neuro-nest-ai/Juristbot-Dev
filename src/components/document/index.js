@@ -1,10 +1,25 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import './document.css';
 import axiosInstance from '../config/apiconfig';
 
 // View-ku etha maadhiri page size
 const LIMITS = { grid: 18, list: 12 };
+
+// Filter mode-la ella files-um eduthu frontend-la filter pannrom
+const FETCH_ALL_LIMIT = 100;
+const MAX_FETCH_PAGES = 50;
+
+// Type filter tabs — key backend-ku `type` param-a pogum
+const FILTERS = [
+  { key: 'all',    label: 'All' },
+  { key: 'pdf',    label: 'PDF' },
+  { key: 'doc',    label: 'Word' },
+  { key: 'image',  label: 'Images' }, // png, jpg, jpeg, webp...
+  { key: 'sheet',  label: 'Excel' },
+  { key: 'slides', label: 'PPT' },
+];
 
 /* ── helpers ── */
 function formatBytes(bytes) {
@@ -92,6 +107,15 @@ function FileIcon({ kind, size = 22 }) {
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
       <path d="M14 2v6h6" />
       {kind === 'pdf' && <path d="M8 13h8M8 17h5" />}
+    </svg>
+  );
+}
+
+function BackIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M19 12H5" />
+      <path d="m12 19-7-7 7-7" />
     </svg>
   );
 }
@@ -263,6 +287,7 @@ function FileViewer({ doc, onClose }) {
 /* ── component ── */
 function DocumentIndex() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const user_id = user?.id;
 
   const [page, setPage] = useState(1);
@@ -272,11 +297,13 @@ function DocumentIndex() {
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [activeDoc, setActiveDoc] = useState(null);
+  const [filter, setFilter] = useState('all');
   const [view, setView] = useState(() => {
     try { return localStorage.getItem('docs-view') || 'grid'; } catch { return 'grid'; }
   });
 
   const limit = LIMITS[view] || LIMITS.grid;
+  const activeFilterLabel = FILTERS.find((f) => f.key === filter)?.label || 'All';
 
   useEffect(() => {
     try { localStorage.setItem('docs-view', view); } catch { /* ignore */ }
@@ -289,23 +316,59 @@ function DocumentIndex() {
     setPage(1);
   };
 
+  // Filter maarina page 1-ku reset
+  const changeFilter = (next) => {
+    if (next === filter) return;
+    setFilter(next);
+    setPage(1);
+  };
+
   const fetchDocs = useCallback(
     async (signal) => {
       if (!user_id) return;
       setLoading(true);
       setError('');
       try {
-        const res = await axiosInstance.get(`document_ledger/document/${user_id}`, {
-          params: { page, limit },
-          signal,
-        });
+        const url = `document_ledger/document/${user_id}`;
 
-        const json = res.data;
-        setDocs(json.data || []);
-        setPagination(json.pagination || null);
+        if (filter === 'all') {
+          // ── All: server-side pagination ──
+          const res = await axiosInstance.get(url, { params: { page, limit }, signal });
+          const json = res.data;
+          setDocs(json.data || []);
+          setPagination(json.pagination || null);
 
-        if (json.pagination && page > json.pagination.totalPages) {
-          setPage(json.pagination.totalPages);
+          if (json.pagination && json.pagination.totalPages > 0 && page > json.pagination.totalPages) {
+            setPage(json.pagination.totalPages);
+          }
+        } else {
+          // ── Filter: ella pages-um fetch panni, type match aanadhu mattum ──
+          let all = [];
+          let p = 1;
+          let hasNext = true;
+          while (hasNext && p <= MAX_FETCH_PAGES) {
+            const res = await axiosInstance.get(url, {
+              params: { page: p, limit: FETCH_ALL_LIMIT, type: filter },
+              signal,
+            });
+            const json = res.data;
+            all = all.concat(json.data || []);
+            hasNext = Boolean(json.pagination?.hasNext);
+            p++;
+          }
+
+          const matched = all.filter((d) => getFileKind(d.mime_type, d.filename).kind === filter);
+          const totalPages = Math.max(1, Math.ceil(matched.length / limit));
+          const current = Math.min(page, totalPages);
+
+          setDocs(matched.slice((current - 1) * limit, current * limit));
+          setPagination({
+            total: matched.length,
+            totalPages,
+            hasPrev: current > 1,
+            hasNext: current < totalPages,
+          });
+          if (current !== page) setPage(current);
         }
       } catch (err) {
         if (err.name === 'CanceledError' || err.code === 'ERR_CANCELED') return;
@@ -315,7 +378,7 @@ function DocumentIndex() {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [user_id, page, limit]
+    [user_id, page, limit, filter]
   );
 
   useEffect(() => {
@@ -342,15 +405,28 @@ function DocumentIndex() {
   return (
     <div className="docs-page">
       <header className="docs-header">
-        <div>
+        <div className="docs-heading">
+          <button
+            type="button"
+            className="docs-back-btn"
+            onClick={() => navigate('/chat')}
+            aria-label="Back to chat"
+            title="Back to chat"
+          >
+            <BackIcon />
+          </button>
+          <div>
           <h2 className="docs-title">Documents Ledger</h2>
           <p className="docs-subtitle">
             {loading && !pagination
               ? 'Loading…'
               : total > 0
-              ? `Showing ${from}–${to} of ${total} files`
-              : 'No uploads yet'}
+              ? `Showing ${from}–${to} of ${total} ${filter === 'all' ? 'files' : `${activeFilterLabel} files`}`
+              : filter === 'all'
+              ? 'No uploads yet'
+              : `No ${activeFilterLabel} files`}
           </p>
+          </div>
         </div>
 
         <div className="view-toggle" role="group" aria-label="View mode">
@@ -372,6 +448,24 @@ function DocumentIndex() {
           </button>
         </div>
       </header>
+
+      {/* ── Type filter tabs ── */}
+      {user_id && (
+        <div className="docs-filters" role="tablist" aria-label="Filter by type">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              role="tab"
+              aria-selected={filter === f.key}
+              className={`filter-chip ${filter === f.key ? 'is-active' : ''}`}
+              onClick={() => changeFilter(f.key)}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {!user_id && <div className="docs-state">User not found. Please sign in again.</div>}
 
@@ -414,8 +508,17 @@ function DocumentIndex() {
       {user_id && !error && !loading && docs.length === 0 && (
         <div className="docs-state">
           <div className="docs-empty-icon"><FileIcon kind="file" /></div>
-          <p className="docs-empty-title">No documents yet</p>
-          <p className="docs-empty-sub">Files you upload in chat will appear here.</p>
+          <p className="docs-empty-title">
+            {filter === 'all' ? 'No documents yet' : `No ${activeFilterLabel} files`}
+          </p>
+          <p className="docs-empty-sub">
+            {filter === 'all' ? 'Files you upload in chat will appear here.' : 'Try another filter.'}
+          </p>
+          {filter !== 'all' && (
+            <button className="docs-btn docs-btn--ghost" onClick={() => changeFilter('all')}>
+              Show all files
+            </button>
+          )}
         </div>
       )}
 

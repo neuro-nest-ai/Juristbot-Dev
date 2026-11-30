@@ -22,7 +22,7 @@ export const usePlanData = () => {
     setPlanData(null);
 
     try {
-      const response = await axiosInstance.get(`/commanprofile/active-plan/${user_id}`);
+      const response = await axiosInstance.get(`/commonprofile/active-plan/${user_id}`);
       setPlanData(response.data);
       
     } catch (error) {

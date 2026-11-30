@@ -13,7 +13,7 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 24px;
+  margin-bottom: 20px;
 }
 
 .docs-title {
@@ -27,6 +27,78 @@
   margin: 4px 0 0;
   font-size: 13px;
   color: var(--app-icon-secondary);
+}
+
+/* ── Back button ── */
+.docs-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.docs-back-btn {
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--app-text);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.docs-back-btn:hover {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+  transform: translateX(-2px);
+}
+
+.docs-back-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-ring);
+}
+
+/* ── Type filter tabs ── */
+.docs-filters {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.docs-filters::-webkit-scrollbar { display: none; }
+
+.filter-chip {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--app-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.filter-chip:hover { color: var(--app-text); border-color: var(--border-strong); }
+
+.filter-chip.is-active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-on);
+  font-weight: 600;
+}
+
+.filter-chip:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-ring);
 }
 
 /* ── View toggle ── */
@@ -430,6 +502,15 @@
 .docs-btn:hover  { background: var(--brand-hover); }
 .docs-btn:active { background: var(--brand-press); }
 
+.docs-btn--ghost {
+  margin-top: 12px;
+  background: transparent;
+  color: var(--brand);
+  border: 1px solid var(--brand);
+}
+.docs-btn--ghost:hover,
+.docs-btn--ghost:active { background: var(--brand-soft); }
+
 /* ── Pagination ── */
 .docs-pagination {
   display: flex;
@@ -667,6 +748,7 @@
   .docs-page { padding: 20px 16px 32px; }
   .docs-title { font-size: 20px; }
   .docs-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .docs-filters { margin-bottom: 16px; }
 
   .l-head { display: none; }
   .l-row { grid-template-columns: minmax(0, 1fr) auto; height: 60px; padding: 0 14px; }

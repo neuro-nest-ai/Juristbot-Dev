@@ -7,6 +7,16 @@ import { Link, useParams } from 'react-router-dom';
 import React, { useState, useEffect,useCallback  } from 'react';
 import axios from 'axios';
 import config from "../../components/config/config";
+import defaultImg from "../assetes/images/dummy.svg";
+
+// DB values may come as JSON strings – parse safely
+const parseJSON = (val) => {
+  if (!val) return null;
+  if (typeof val === "object") return val;
+  try { return JSON.parse(val); } catch { return null; }
+};
+
+const isBlank = (v) => v === null || v === undefined || String(v).trim() === "" || String(v).toLowerCase() === "null";
 
 function Listingview() {
   const {id } = useParams();
@@ -94,14 +104,31 @@ function Listingview() {
     </div>
   );
 
-  const jurisdictions = profile.jurisdiction && typeof profile.jurisdiction === 'object'
-  ? Object.entries(profile.jurisdiction).flatMap(([courtType, courts]) =>
-      Array.isArray(courts) ? courts : [courtType]
-    )
-  : [];
+  const jurisdictionData = parseJSON(profile.jurisdiction);
+  const jurisdictions = Array.isArray(jurisdictionData)
+    ? jurisdictionData
+    : jurisdictionData && typeof jurisdictionData === 'object'
+      ? Object.entries(jurisdictionData).flatMap(([courtType, courts]) =>
+          Array.isArray(courts) ? courts : [courtType]
+        )
+      : [];
 
-  const practiceAreas = Array.isArray(profile.law_specialists)
-    ? profile.law_specialists : [];
+  const specialistsData = parseJSON(profile.law_specialists);
+  const practiceAreas = Array.isArray(specialistsData) ? specialistsData : [];
+
+  // ---------- Defaults when data is missing ----------
+  const roleText = isBlank(profile.role) ? 'Advocate' : profile.role;
+  const locationText = [profile.town, profile.state].filter((v) => !isBlank(v)).join(', ');
+
+  const aboutText = !isBlank(profile.about)
+    ? profile.about
+    : `Adv. ${profile.username} is a dedicated ${roleText.toLowerCase()}${locationText ? ` practising in ${locationText}` : ''}, ` +
+      `committed to providing clear, reliable and client-focused legal guidance. ` +
+      `${practiceAreas.length ? `With experience in ${practiceAreas.slice(0, 3).join(', ')}, ` : ''}` +
+      `Adv. ${profile.username} works closely with every client to understand their matter and find the right legal way forward. ` +
+      `Reach out through the contact details below to book a consultation.`;
+
+  const num = (v) => (isBlank(v) || isNaN(Number(v)) ? 0 : Number(v));
 
   return (
     <div className="main-container">
@@ -115,14 +142,18 @@ function Listingview() {
       <section className="profile-section-listview">
         <div className="profile-card-listview">
           <div className="profile-image-listview">
-            <img src={profile.profile_img} alt={profile.username} />
+            <img
+              src={profile.profile_img || defaultImg}
+              alt={profile.username}
+              onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = defaultImg; }}
+            />
           </div>
           <h1 className="profile-name-listview">Adv. {profile.username}</h1>
-          <p className="profile-title-listview">{profile.role}</p>
+          <p className="profile-title-listview">{roleText}</p>
           <div className="rating-section">
             <div className="stars-listview">★★★★☆ 4.8</div>
             <p className="location-listview">
-              <img src={location} alt="Location" /> {profile.town}, {profile.state}
+              <img src={location} alt="Location" /> {locationText || 'India'}
             </p>
           </div>
           <div className="action-buttons-listview">
@@ -130,10 +161,10 @@ function Listingview() {
             <button className="write-review-btn-listview" onClick={openReview}>Write a Review</button>
           </div>
           <div className="stats-grid-listview">
-            <div className="stat-listview"><h3>{profile.cases_won}+</h3><p>Cases Won</p></div>
-            <div className="stat-listview"><h3>{profile.years_active}+</h3><p>Years Active</p></div>
-            <div className="stat-listview"><h3>{profile.happy_clients}+</h3><p>Happy Clients</p></div>
-            <div className="stat-listview"><h3>{parseFloat(profile.success_rate).toFixed(0)}%</h3><p>Success Rate</p></div>
+            <div className="stat-listview"><h3>{num(profile.cases_won)}+</h3><p>Cases Won</p></div>
+            <div className="stat-listview"><h3>{num(profile.years_active)}+</h3><p>Years Active</p></div>
+            <div className="stat-listview"><h3>{num(profile.happy_clients)}+</h3><p>Happy Clients</p></div>
+            <div className="stat-listview"><h3>{num(profile.success_rate).toFixed(0)}%</h3><p>Success Rate</p></div>
           </div>
         </div>
       </section>
@@ -141,7 +172,7 @@ function Listingview() {
       {/* About */}
       <section className="about-section-listview" id="about">
         <h2 className="pb-3 about-title-listview">About</h2>
-        <p className="about-images-listview-p">{profile.about}</p>
+        <p className="about-images-listview-p">{aboutText}</p>
       </section>
 
       {/* Expertise */}
@@ -161,6 +192,9 @@ function Listingview() {
         </div>
         {activeTab === 'practice' && (
           <div className="content-grid-listview practice-grid-listview">
+            {practiceAreas.length === 0 && (
+              <p className="text-muted">Practice areas not added yet.</p>
+            )}
             {practiceAreas.map((area, i) => (
               <div key={i} className="expertise-card-listview">
                 <div className="card-content-listview">{area}</div>
@@ -170,6 +204,9 @@ function Listingview() {
         )}
         {activeTab === 'jurisdiction' && (
           <div className="content-grid-listview jurisdiction-grid-listview">
+            {jurisdictions.length === 0 && (
+              <p className="text-muted">Jurisdiction details not added yet.</p>
+            )}
             {jurisdictions.map((j, i) => (
               <div key={i} className="expertise-card-listview">
                 <div className="card-content-listview">{j}</div>
@@ -220,9 +257,9 @@ function Listingview() {
           </p>
           <div className="contact-card-listview">
             <h3 className="contact-card-listview-name">Adv. {profile.username}</h3>
-            <p className="contact-title-listview-y">{profile.role}</p>
+            <p className="contact-title-listview-y">{roleText}</p>
             <p className="contact-location-listview">
-              <img src={location} alt="loc" /> {profile.town}, {profile.state}
+              <img src={location} alt="loc" /> {locationText || 'India'}
             </p>
             <div className="contact-details-listview">
               <a href={`mailto:${profile.email}`} className="contact-link-listview">

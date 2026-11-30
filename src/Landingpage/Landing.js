@@ -1,16 +1,15 @@
 import React, { useState, useRef, useEffect } from "react";
 
 import absteact from "./assetes/images/absteact.svg";
-import logoImage from "./assetes/images/logojuristbot.svg";
 import robot from "./assetes/images/robot.gif";
 import "./Landing.css";
 import badge from "./assetes/images/badge.svg";
 import ContactForm from "./page/send-email-template.js";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {faBars,faXmark,faLeftLong,faRightLong,faChevronDown,faChevronUp,faPlay} from "@fortawesome/free-solid-svg-icons";
+import {faLeftLong,faRightLong,faChevronDown,faChevronUp,faPlay} from "@fortawesome/free-solid-svg-icons";
 import AOS from "aos";
 import "aos/dist/aos.css";
-import { Link, useLocation} from "react-router-dom";
+import { Link } from "react-router-dom";
 import defaultimg from "../Landingpage/assetes/images/dummy.svg";
 import config from "../components/config/config.js";
 import axios from "axios";
@@ -28,151 +27,9 @@ import demo2 from "./assetes/images/demo2.svg";
 import demo3 from "./assetes/images/demo3.svg";
 import demo4 from "./assetes/images/demo4.svg";
 import Footer  from './page/footer';
+import Navbar from "./Navbar";
 
 
-const Navbar = () => {
-  const location = useLocation();
-  const [activeLink, setActiveLink] = useState("#home");
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const panelRef = useRef(null);
-  const togglerRef = useRef(null);
-
-  useEffect(() => {
-    if (location.hash) {
-      const element = document.querySelector(location.hash);
-      if (element) {
-        setTimeout(() => {
-          element.scrollIntoView({ behavior: "smooth" });
-        }, 500);
-      }
-    }
-  }, [location]);
-
-  // close on outside click + ESC
-  useEffect(() => {
-    if (!isMenuOpen) return;
-
-    const handleOutside = (e) => {
-      if (
-        panelRef.current &&
-        !panelRef.current.contains(e.target) &&
-        togglerRef.current &&
-        !togglerRef.current.contains(e.target)
-      ) {
-        setIsMenuOpen(false);
-      }
-    };
-
-    const handleEsc = (e) => {
-      if (e.key === "Escape") setIsMenuOpen(false);
-    };
-
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [isMenuOpen]);
-
-  const handleClick = (link) => {
-    setActiveLink(link);
-    setIsMenuOpen(false);
-  };
-
-  const closeMenu = () => setIsMenuOpen(false);
-  const toggleMenu = () => setIsMenuOpen((prev) => !prev);
-
-  return (
-    <nav className="navbar navbar-expand-xl navbar-dark bg-dark nav-bar-cls">
-      <div className="container-fluid jb-nav-inner">
-        {/* Logo */}
-        <div className="jb-logo-wrap">
-          <img src={logoImage} alt="logo" className="landinglogo" />
-        </div>
-
-        {/* Toggler: bars <-> X */}
-        <button
-          ref={togglerRef}
-          type="button"
-          className="navbar-toggler navbar-toggler_2"
-          onClick={toggleMenu}
-          aria-controls="navbarNav"
-          aria-expanded={isMenuOpen}
-          aria-label="Toggle navigation"
-        >
-          <FontAwesomeIcon icon={isMenuOpen ? faXmark : faBars} />
-        </button>
-
-        {/* Menu panel */}
-        <div
-          ref={panelRef}
-          id="navbarNav"
-          className={`collapse navbar-collapse jb-menu-panel ${
-            isMenuOpen ? "show" : ""
-          }`}
-        >
-          <ul className="navbar-nav jb-nav-list">
-            <li className="nav-item nav-cls">
-              <a
-                className={`nav-link ${activeLink === "#about" ? "active" : ""}`}
-                href="#about"
-                onClick={() => handleClick("#about")}
-              >
-                About
-              </a>
-            </li>
-            <li className="nav-item nav-cls">
-              <a
-                className={`nav-link ${
-                  activeLink === "#pricing" ? "active" : ""
-                }`}
-                href="#pricing"
-                onClick={() => handleClick("#pricing")}
-              >
-                Pricing
-              </a>
-            </li>
-            <li className="nav-item nav-cls">
-              <a className="nav-link" href="/dpdpshield" onClick={closeMenu}>
-                DPDP Shield
-              </a>
-            </li>
-            <li className="nav-item nav-cls">
-              <a className="nav-link" href="/course" onClick={closeMenu}>
-                Legal Courses
-              </a>
-            </li>
-            <li className="nav-item nav-cls">
-              <a className="nav-link" href="/list-lawyers" onClick={closeMenu}>
-                Listing
-              </a>
-            </li>
-            <li className="nav-item nav-cls">
-              <a
-                className={`nav-link ${
-                  activeLink === "#contact" ? "active" : ""
-                }`}
-                href="#contact"
-                onClick={() => handleClick("#contact")}
-              >
-                Contact us
-              </a>
-            </li>
-          </ul>
-
-          <div className="massnav">
-            <Link to="/login" onClick={closeMenu}>
-              <button type="button" className="juristbotAIbtn">
-                Login
-              </button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    </nav>
-  );
-};
 
 const LandingPage = () => {
   const [openIndex, setOpenIndex] = useState(0);
@@ -347,16 +204,16 @@ const LandingPage = () => {
   const testimonials = [
     {
       id: 1,
-      text: "The sign-up process was smooth, and the trial experience was easy to navigate. The platform is user-friendly and made getting started very simple.",
-      name:"Valibi",
+      text: "JuristBot provided useful assistance with the legal opinion on property title. However, additional features and simpler guidance tailored to advocates would make the platform easier and more convenient to use for legal work.",
+      name:"MANIVANNAN",
       rating:"⭐⭐⭐⭐⭐",
       role: "Advocate",
-      city:"Karnataka"
+      city:"TamilNadu"
     },
     {
       id: 2,
-      text: "The sign-in process was seamless. While the overall experience was good, I'd like to see smoother access to all department trial features for a more complete evaluation.",
-      name:"Amith Anandh",
+      text: "JuristBot provided assistance with preparing cross-examination questions. However, downloading documents in Word and PDF formats could be made easier and more convenient to improve the overall user experience.",
+      name:"Anshad Palya",
       rating:"⭐⭐⭐⭐☆",
       role:"Advocate",
       city:"Karnataka"
@@ -445,6 +302,14 @@ const LandingPage = () => {
       id: 14,
       text: "The sign-up process was good, and I have explored all the available features. The platform has been easy to use, and my overall experience has been positive with no issues so far.",
       name:"Janesh",
+      rating:"⭐⭐⭐⭐⭐",
+      role:"Advocate",
+      city:"Delhi"     
+    },
+    {
+      id: 15,
+      text: "JuristBot provided good assistance with the examination-in-chief matter and helped with preparing cross-examination questions. The guidance was useful and supported the legal preparation effectively.",
+      name:"SANYA",
       rating:"⭐⭐⭐⭐⭐",
       role:"Advocate",
       city:"Delhi"     
@@ -579,7 +444,7 @@ const LandingPage = () => {
         </div>
         <div className="static-info" data-aos="fade-up">
           <p className="statichead col-8 mb-0">
-            🎉 Get Started at ₹499 - Get 750 Credits
+            🎉 Get Started at 7 days Free Trial - Get 300 Credits
           </p>
           <div className=" col-4  padd-cls">
             <Link to="/register">
@@ -732,7 +597,7 @@ const LandingPage = () => {
               </p>
               <Link to="/register" className="text-decoration-none ">
                 <button type="button" className="juristbotAIbutton">
-                   Get Started at ₹499 - Get 750 Credits
+                   Get Started at 7 days Free Trial - Get 300 Credits
                 </button>
               </Link>
             </div>
@@ -813,7 +678,7 @@ const LandingPage = () => {
 
               <Link to="/register" className="text-decoration-none ">
                 <button type="button" className="juristbotAIbutton">
-                 Get Started at ₹499 - Get 750 Credits
+                 Get Started at 7 days Free Trial - Get 300 Credits
                 </button>
               </Link>
             </div>
@@ -864,7 +729,7 @@ const LandingPage = () => {
                 <div className="pt-5">
                   <Link to="/register" className="text-decoration-none ">
                     <button type="button" className="juristbotAIbutton">
-                      Get Started at ₹499 - Get 750 Credits
+                      Get Started at 7 days free trial - Get 300 Credits
                     </button>
                   </Link>
                 </div>
@@ -1201,23 +1066,20 @@ const LandingPage = () => {
         <div data-aos="zoom-in-up">
           <div className="container-main-home text-center">
             <h2 className="font-family heading-section-all">
-              <span style={{ color: "#FFD119" }}>Simple </span>
+              <span style={{ color: "#FFD119" }}>More time for your practice </span>
               <span style={{ color: "#000000" }}>
-                & Transparent Legal AI Pricing
+                & A plan for every stage.
               </span>
             </h2>
             <p
               className="font-family about-class"
               style={{ textAlign: "center", color: "#858585" }}
             >
-              Flexible and affordable pricing plans for individuals, advocates,
-              and law firms using legal AI software in India. JuristBot AI is
-              built to scale with your legal needs, whether you need quick legal
-              assistance, advanced AI legal research, expert AI legal drafting,
-              or detailed case analysis.
+              Research, draft and manage your cases in one place.
+              Choose your subscription. Start with 7 days on us.
             </p>
           </div>
-          <div className="">
+          <div className="container-main-home">
             <Prcing />
           </div>
         </div>
@@ -1298,7 +1160,7 @@ const LandingPage = () => {
             {/* CTA Button */}
             <Link to="/register" className="text-decoration-none ">
               <button type="button" className="juristbotAIbutton">
-                Get Started at ₹499 - Get 750 Credits
+                Get Started at 7 days Free Trial - Get 300 Credits
               </button>
             </Link>
           </div>
@@ -1310,9 +1172,9 @@ const LandingPage = () => {
         <ContactForm data-aos="zoom-in-down" />
       </section>
 
-     <sectio id='footer'>
+     <section id='footer'>
       <Footer />
-     </sectio>
+     </section>
     </div>
   );
 };

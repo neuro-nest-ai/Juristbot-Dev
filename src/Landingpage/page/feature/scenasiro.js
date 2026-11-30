@@ -1,7 +1,7 @@
-import React, { useState, useEffect, useRef } from "react";
-import logoImage from "../../assetes/images/logojuristbot.svg";
+import React, { useState } from "react";
+import Navbar from "../../Navbar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faBars, faXmark,faArrowRight,faStar,faBalanceScale, faUserTie, faMagnifyingGlass, faGraduationCap,faPlus,faMinus,
+import { faArrowRight,faStar,faBalanceScale, faUserTie, faMagnifyingGlass, faGraduationCap,faPlus,faMinus,
   faUser, faGavel} from "@fortawesome/free-solid-svg-icons";
 import { Link } from "react-router-dom";
 import "./solver.css";
@@ -9,92 +9,6 @@ import analysisImg from './docs/scanalysis.jpg';
 import fileview from './docs/file.svg';
 
 
-function Navbar() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const panelRef = useRef(null);
-  const togglerRef = useRef(null);
-
-  useEffect(() => {
-    if (!isMenuOpen) return;
-
-    const handleOutside = (e) => {
-      if (
-        panelRef.current &&
-        !panelRef.current.contains(e.target) &&
-        togglerRef.current &&
-        !togglerRef.current.contains(e.target)
-      ) {
-        setIsMenuOpen(false);
-      }
-    };
-
-    const handleEsc = (e) => {
-      if (e.key === "Escape") setIsMenuOpen(false);
-    };
-
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [isMenuOpen]);
-
-  const closeMenu = () => setIsMenuOpen(false);
-
-  const links = [
-    ["/#about", "About"],
-    ["/#pricing", "Pricing"],
-    ["/dpdpshield", "DPDP Shield"],
-    ["/course", "Legal Courses"],
-    ["/list-lawyers", "Listing"],
-    ["/#contact", "Contact us"],
-  ];
-
-  return (
-    <nav className="navbar navbar-expand-xl navbar-dark bg-dark nav-bar-cls">
-      <div className="container-fluid jb-nav-inner">
-        <div className="jb-logo-wrap">
-          <img src={logoImage} alt="logo" className="landinglogo" />
-        </div>
-
-        <button
-          ref={togglerRef}
-          type="button"
-          className="navbar-toggler navbar-toggler_2"
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-          aria-controls="listingNav"
-          aria-expanded={isMenuOpen}
-          aria-label="Toggle navigation"
-        >
-          <FontAwesomeIcon icon={isMenuOpen ? faXmark : faBars} />
-        </button>
-
-        <div
-          ref={panelRef}
-          id="listingNav"
-          className={`collapse navbar-collapse jb-menu-panel ${isMenuOpen ? "show" : ""}`}
-        >
-          <ul className="navbar-nav jb-nav-list">
-            {links.map(([href, label]) => (
-              <li key={label} className="nav-item nav-cls">
-                <a className="nav-link" href={href} onClick={closeMenu}>
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-
-          <div className="massnav">
-            <Link to="/login" onClick={closeMenu}>
-              <button type="button" className="juristbotAIbtn">Login</button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    </nav>
-  );
-}
 
 const scenarioQuestions = [
   "What legal provisions may be relevant to a situation?",
@@ -174,7 +88,7 @@ const Scenasirosolver = () => {
             Describe a legal scenario, provide the relevant details and use AI assistance to explore the legal issues, applicable provisions and possible areas for further research.
           </p>
 
-          <Link to="/login" className="jd-hero-btn">
+          <Link to="/register" className="jd-hero-btn">
             Explore your legal scenario with JuristBot AI.
           </Link>
         </section>

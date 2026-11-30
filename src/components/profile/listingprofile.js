@@ -205,7 +205,7 @@ function ListingProfile() {
     if (!userid) return;
     try {
       setLoading(true);
-      const response = await axiosInstance.get(`/commanprofile/getprofile`, {
+      const response = await axiosInstance.get(`/commonprofile/getprofile`, {
         params: { userid },
       });
       const profileData = response.data[0];
@@ -233,7 +233,7 @@ function ListingProfile() {
     if (!otpInput) return toast.error("Enter OTP");
     try {
       setLoading(true);
-      await axiosInstance.post(`/commanprofile/confirmotp`, {
+      await axiosInstance.post(`/commonprofile/confirmotp`, {
         userid,
         whatsapp_number: whatsappInput,
         otp: otpInput,
@@ -252,7 +252,7 @@ function ListingProfile() {
   const handleverifynumber = async () => {
     if (!whatsappInput) return toast.error("Enter WhatsApp number");
     try {
-      await axiosInstance.post(`/commanprofile/verifywhatsapp`, {
+      await axiosInstance.post(`/commonprofile/verifywhatsapp`, {
         userid,
         whatsapp_number: whatsappInput,
       });
@@ -373,7 +373,7 @@ function ListingProfile() {
         formData.append("profile_img", profiles.profile_img || "");
       }
       const res = await axiosInstance.post(
-        `/commanprofile/listingupdateprofile`,
+        `/commonprofile/listingupdateprofile`,
         formData,
         { headers: { "Content-Type": "multipart/form-data" } }
       );

@@ -5,6 +5,9 @@ export const CNR_RE = /^[A-Z]{4}\d{12}$/;
 export const normalizeCnr = (v) => String(v || '').trim().toUpperCase().replace(/\s+/g, '');
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** ₹ amount with 2 decimals. */
+export const money = (n) => `₹${(Number(n) || 0).toFixed(2)}`;
+
 export function fmtDate(iso) {
   if (!iso) return '—';
   const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number);
@@ -37,10 +40,15 @@ export function parseCnrText(text) {
   return { valid, invalid, duplicates };
 }
 
-export const ALERT_EVENTS = [
-  { id: 'new_order', label: 'New order / judgment', hint: 'Link to the order' },
-  { id: 'date_changed', label: 'Hearing date changed', hint: 'Old date → new date' },
-  { id: 'ia_filed', label: 'IA filed', hint: 'Interim application on record' },
-  { id: 'transferred', label: 'Case transferred', hint: 'New court or judge' },
-  { id: 'disposed', label: 'Case disposed', hint: 'Final status reached' },
-];
+/** One line for a change on a saved case (My Cases updates). */
+export function updateText(u) {
+  const d = (u && u.details) || {};
+  switch (u && (u.event_type || u.type)) {
+    case 'new_order': return `New order${d.count > 1 ? `s (${d.count})` : ''}${d.orderDate ? ` dated ${fmtDate(d.orderDate)}` : ''}`;
+    case 'date_changed': return `Hearing date moved${d.from ? ` from ${fmtDate(d.from)}` : ''} to ${fmtDate(d.to)}`;
+    case 'ia_filed': return `${d.count || 1} new interim application${d.count > 1 ? 's' : ''} filed`;
+    case 'transferred': return `Case transferred${d.to ? ` to ${d.to}` : ''}`;
+    case 'disposed': return 'Case disposed';
+    default: return 'Case updated';
+  }
+}

@@ -1,4 +1,3 @@
-
 .lg-page {
   --ink: #16161A;
   --ink-soft: #2E3F58;
@@ -170,12 +169,194 @@
   .lg-recharge-block { min-width: 0; }
 }
 
+/* ---------- Top balances ---------- */
+.lg-stats {
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  padding: 8px 8px 4px;
+  margin-bottom: 8px;
+}
+.lg-stat-label {
+  display: block;
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--brass);
+  margin-bottom: 8px;
+}
+.lg-stat-value { font-size: 30px; font-weight: 600; line-height: 1; color: var(--ink); }
+.lg-stat-sep { width: 1px; align-self: stretch; background: var(--rule); }
+@media screen and (max-width: 480px) {
+  .lg-stats { gap: 20px; }
+  .lg-stat-value { font-size: 24px; }
+}
+
+/* ---------- Wallet ---------- */
+.lg-wallet {
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.lg-wallet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 26px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.lg-wallet-label {
+  display: block;
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--brass);
+  margin-bottom: 6px;
+}
+.lg-wallet-balance { font-size: 30px; font-weight: 600; line-height: 1.1; }
+.lg-wallet-rate {
+  font-size: 12.5px;
+  padding: 6px 12px;
+  border-radius: 50px;
+  border: 1px solid rgba(251, 248, 242, .25);
+  color: rgba(251, 248, 242, .8);
+  white-space: nowrap;
+}
+
+.lg-wallet-body { padding: 22px 26px 24px; }
+
+.lg-wallet-lock {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 1px dashed var(--brass);
+  background: #FFF8E3;
+}
+.lg-wallet-lock-icon { font-size: 18px; line-height: 1.3; }
+.lg-wallet-lock strong { font-size: 14px; }
+.lg-wallet-lock p { margin: 2px 0 0; font-size: 13px; color: var(--slate); }
+
+.lg-wallet-step h3 { margin: 0; font-size: 18px; font-weight: 600; }
+.lg-wallet-step p { margin: 4px 0 16px; font-size: 13.5px; color: var(--slate); }
+
+.lg-pack-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+}
+.lg-pack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 18px;
+  border: 1.5px solid var(--rule);
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  font-family: 'Inter', sans-serif;
+  transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+.lg-pack:hover:not(:disabled) { border-color: var(--brass); transform: translateY(-1px); }
+.lg-pack.is-selected {
+  border-color: var(--brass);
+  background: #FFF8E3;
+  box-shadow: 0 0 0 3px rgba(255, 196, 43, .25);
+}
+.lg-pack:disabled { cursor: not-allowed; }
+.lg-pack-tag {
+  position: absolute;
+  top: -10px;
+  left: 16px;
+  padding: 2px 10px;
+  border-radius: 50px;
+  background: var(--ink);
+  color: var(--brass);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.lg-pack-check {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1.5px solid var(--rule);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+.lg-pack-check.on { background: var(--brass); border-color: var(--brass); color: var(--ink); }
+.lg-pack-credits { font-size: 26px; font-weight: 700; line-height: 1.1; padding-right: 30px; }
+.lg-pack-credits small { font-size: 13px; font-weight: 500; color: var(--slate); }
+.lg-pack-bonus {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #E7F6EC;
+  color: #1E7A3C;
+  font-size: 12px;
+  font-weight: 600;
+}
+.lg-pack-price { margin-top: 6px; font-size: 14px; font-weight: 500; color: var(--ink-soft); }
+
+.lg-wallet-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-top: 20px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--paper-dim);
+}
+.lg-wallet-summary { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.lg-wallet-summary strong { color: var(--ink); }
+.lg-wallet-pay {
+  min-width: 180px;
+  padding: 11px 20px;
+  border: none;
+  border-radius: 8px;
+  background: var(--brass);
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  font-family: 'Inter', sans-serif;
+}
+.lg-wallet-pay:disabled { opacity: .5; cursor: not-allowed; }
+.lg-wallet-note { margin: 10px 0 0; font-size: 12px; color: var(--slate); }
+
+.lg-wallet.is-locked .lg-wallet-step,
+.lg-wallet.is-locked .lg-pack-grid,
+.lg-wallet.is-locked .lg-wallet-foot { opacity: .45; }
+
+@media screen and (max-width: 768px) {
+  .lg-wallet-head, .lg-wallet-body { padding-left: 18px; padding-right: 18px; }
+  .lg-pack-grid { grid-template-columns: 1fr; gap: 16px; }
+  .lg-wallet-foot { flex-direction: column; align-items: stretch; }
+  .lg-wallet-pay { width: 100%; }
+}
+
 /* ---------- Section divider ---------- */
 .lg-divider {
   display: flex;
   align-items: center;
   gap: 16px;
-  margin: 28px 0 20px;
+  margin: 18px 0 20px;
 }
 .lg-divider span {
   font-size: 12px;
@@ -310,6 +491,53 @@
 }
 .lg-plan-card.is-popular .lg-plan-price .unit { color: rgba(251, 248, 242, .6); }
 
+.lg-plan-duration {
+  align-self: flex-start;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--brass);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.lg-plan-feenote {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--slate);
+}
+.lg-plan-card.is-popular .lg-plan-feenote { color: rgba(251, 248, 242, .6); }
+
+/* ---------- Platform fee info strip ---------- */
+.lg-fee-info {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin: -4px 0 20px;
+  padding: 14px 18px;
+  border-radius: 10px;
+  background: #FFF8E3;
+  border: 1px solid #F3E3C3;
+}
+.lg-fee-info-icon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--brass);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  font-style: italic;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+.lg-fee-info strong { font-size: 14px; color: var(--ink); }
+.lg-fee-info p { margin: 3px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--ink-soft); }
+
 .lg-next-billing {
   font-size: 12.5px;
   color: var(--slate);
@@ -317,41 +545,7 @@
 }
 .lg-plan-card.is-popular .lg-next-billing { color: rgba(251, 248, 242, .7); }
 
-.lg-credit-pool {
-  display: flex;
-  flex-direction: column;
-  margin: 20px 0 6px;
-  padding: 16px 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
-}
-.lg-plan-card.is-popular .lg-credit-pool {
-  border-color: rgba(251, 248, 242, .18);
-}
-.lg-credit-pool-label {
-  font-size: 11px;
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--slate);
-  margin-bottom: 4px;
-}
-.lg-plan-card.is-popular .lg-credit-pool-label {
-  color: rgba(251, 248, 242, .55);
-}
-.lg-credit-pool-value {
-  font-weight: 600;
-  font-size: 26px;
-  color: var(--brass);
-  line-height: 1.2;
-}
-.lg-credit-pool-note {
-  font-size: 12px;
-  color: var(--slate);
-  margin-top: 2px;
-}
-.lg-plan-card.is-popular .lg-credit-pool-note {
-  color: rgba(251, 248, 242, .6);
-}
+
 
 .lg-perks {
   list-style: none;
@@ -392,6 +586,13 @@
   opacity: .45;
   cursor: not-allowed;
 }
+.lg-plan-cancel-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  text-align: center;
+  color: var(--danger);
+}
+.lg-plan-card.is-popular .lg-plan-cancel-note { color: #F2A38F; }
 
 
 .lg-ref-input label {

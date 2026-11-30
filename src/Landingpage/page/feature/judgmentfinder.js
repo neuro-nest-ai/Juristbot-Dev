@@ -1,7 +1,7 @@
-import React, { useState, useEffect,useRef  } from "react";
-import logoImage from "../../assetes/images/logojuristbot.svg";
+import React, { useState } from "react";
+import Navbar from "../../Navbar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import {faBars, faXmark,faArrowRight,faPlus} from "@fortawesome/free-solid-svg-icons";
+import {faXmark,faArrowRight,faPlus} from "@fortawesome/free-solid-svg-icons";
 import { Link } from "react-router-dom";
 import "./Judgmentfinder.css";
 import fileview from './docs/file.svg';
@@ -13,92 +13,6 @@ import robotQ from './docs/robotquestion.jpg';
 import faqImg from './docs/faqimg.jpg';
 
 
-function Navbar() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const panelRef = useRef(null);
-  const togglerRef = useRef(null);
-
-  useEffect(() => {
-    if (!isMenuOpen) return;
-
-    const handleOutside = (e) => {
-      if (
-        panelRef.current &&
-        !panelRef.current.contains(e.target) &&
-        togglerRef.current &&
-        !togglerRef.current.contains(e.target)
-      ) {
-        setIsMenuOpen(false);
-      }
-    };
-
-    const handleEsc = (e) => {
-      if (e.key === "Escape") setIsMenuOpen(false);
-    };
-
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [isMenuOpen]);
-
-  const closeMenu = () => setIsMenuOpen(false);
-
-  const links = [
-    ["/#about", "About"],
-    ["/#pricing", "Pricing"],
-    ["/dpdpshield", "DPDP Shield"],
-    ["/course", "Legal Courses"],
-    ["/list-lawyers", "Listing"],
-    ["/#contact", "Contact us"],
-  ];
-
-  return (
-    <nav className="navbar navbar-expand-xl navbar-dark bg-dark nav-bar-cls">
-      <div className="container-fluid jb-nav-inner">
-        <div className="jb-logo-wrap">
-          <img src={logoImage} alt="logo" className="landinglogo" />
-        </div>
-
-        <button
-          ref={togglerRef}
-          type="button"
-          className="navbar-toggler navbar-toggler_2"
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-          aria-controls="listingNav"
-          aria-expanded={isMenuOpen}
-          aria-label="Toggle navigation"
-        >
-          <FontAwesomeIcon icon={isMenuOpen ? faXmark : faBars} />
-        </button>
-
-        <div
-          ref={panelRef}
-          id="listingNav"
-          className={`collapse navbar-collapse jb-menu-panel ${isMenuOpen ? "show" : ""}`}
-        >
-          <ul className="navbar-nav jb-nav-list">
-            {links.map(([href, label]) => (
-              <li key={label} className="nav-item nav-cls">
-                <a className="nav-link" href={href} onClick={closeMenu}>
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-
-          <div className="massnav">
-            <Link to="/login" onClick={closeMenu}>
-              <button type="button" className="juristbotAIbtn">Login</button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    </nav>
-  );
-}
 
 const searchTopics = [
   "Indian case law",
@@ -190,7 +104,7 @@ const [openFaq, setOpenFaq] = useState(null);
       case law and use the results as a starting point for deeper legal research.
     </p>
 
-    <Link to="/login" className="sc-hero-btn">
+    <Link to="/register" className="sc-hero-btn">
       Find relevant judgments faster with JuristBot AI
       <FontAwesomeIcon icon={faArrowRight} className="sc-hero-btn-icon" />
     </Link>

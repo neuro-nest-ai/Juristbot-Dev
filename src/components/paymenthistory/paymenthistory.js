@@ -77,7 +77,7 @@ function PaymentHistory() {
     if (!userid) return;
     const fetchPaymentHistory = async () => {
       try {
-        const res = await axiosInstance.get(`/commanprofile/payment-history/${userid}`);
+        const res = await axiosInstance.get(`/commonprofile/payment-history/${userid}`);
         setPaymentHistory(Array.isArray(res.data) ? res.data : []);
       } catch (err) {
         console.error("Error fetching payment history:", err);
@@ -106,7 +106,7 @@ function PaymentHistory() {
 
   // ── Invoice: backend-la irundhu PDF blob-a edu ──
   const fetchInvoiceBlob = async (invoiceNumber) => {
-    const res = await axiosInstance.get(`/commanprofile/invoice/${userid}`, {
+    const res = await axiosInstance.get(`/commonprofile/invoice/${userid}`, {
       params: { invoice_number: invoiceNumber },
       responseType: "blob",
     });
@@ -226,7 +226,7 @@ function PaymentHistory() {
                 <FontAwesomeIcon icon={faCalendarDays} className="ms-stat-icon" />
                 <div>
                   <span className="ms-stat-label">
-                    {isCancelled ? "Access until" : "Renews on"}
+                    Access until
                   </span>
                   <span className="ms-stat-value">{planLoading ? "…" : endDate}</span>
                 </div>

@@ -27,7 +27,7 @@ function Profile() {
     try {
       setLoading(true);
 
-      const response = await axiosInstance.get(`/commanprofile/getprofile`, {
+      const response = await axiosInstance.get(`/commonprofile/getprofile`, {
         params: { userid },
       });
 
@@ -95,7 +95,7 @@ function Profile() {
         formData.append("profile_img", profiles.profile_img || "");
       }
 
-      const res = await axiosInstance.post(`/commanprofile/updateprofile`,
+      const res = await axiosInstance.post(`/commonprofile/updateprofile`,
         formData,
         {
           headers: { "Content-Type": "multipart/form-data" },

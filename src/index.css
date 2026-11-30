@@ -14,20 +14,20 @@
     --app-icon-trashicon:rgb(255, 255, 255)    ;             /* text on gold */
 
     /* ── Surfaces (elevation ladder) ── */
-    --app-bg:           #0B0B0D;   /* page          */
-    --app-bg-secondary: #141417;   /* section        */
-    --sidebar-bg:       #08080A;   /* deepest        */
+    --app-bg:           #0B0B0D;   
+    --app-bg-secondary: #141417; 
+    --sidebar-bg:       #08080A;  
     --topnav-bg:        #08080A;
-    --card-bg:          #16161A;   /* raised         */
+    --card-bg:          #16161A;   
     --card-bg-hover:    #1E1E23;
     --surface-1:        rgba(255, 255, 255, 0.04);
     --surface-2:        rgba(255, 255, 255, 0.07);
     --surface-3:        rgba(255, 255, 255, 0.11);
 
     /* ── Text ── */
-    --app-text:           #ECECEF;  /* primary — not pure white */
+    --app-text:           #ECECEF;  
     --app-text-secondary: #B4B4BC;
-    --app-icon-secondary: #8A8A93;  /* muted / captions */
+    --app-icon-secondary: #8A8A93;  
     --app-text-disabled:  #5A5A62;
     --app-text-popup:     #16161A;  /* text inside light modals */
 
@@ -198,9 +198,7 @@
   }
   *::-webkit-scrollbar-thumb:hover { background: var(--border-strong); }
 
-  /* Text selection */
-  ::selection {
-    background: var(--brand-soft);
-    color: var(--app-text);
-  }
-
+::selection {
+  background: var(--brand);     /* #FFC42B (dark) / #E9A800 (light) */
+  color: var(--brand-on);       /* #1A1710 – dark text */
+}

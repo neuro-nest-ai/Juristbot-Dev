@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTimes, faArrowUp, faStop, faMicrophone, faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
+import { faTimes, faArrowUp, faStop, faMicrophone, faTriangleExclamation, faGavel, faCircleQuestion } from "@fortawesome/free-solid-svg-icons";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import logo from "../Assets/logo-law.png";
@@ -22,6 +22,15 @@ import {
 } from "./Scenario";
 
 import RichBlock from "./Richblock";
+import useDocumentUploads from "./useDocumentUploads";
+import AttachmentChips from "./AttachmentChips";
+import CrossExamModal from "./CrossExamModal";
+import CrossExamPanel from "./CrossExamPanel";
+import { parseCrossExamEvent, findSetIdInText } from "./crossExamApi";
+import PlaybookPanel from "./PlaybookPanel";
+import { parsePlaybookEvent, findMatterIdInText, findModeInText } from "./playbookApi";
+import { faFileSignature } from "@fortawesome/free-solid-svg-icons";
+import ResponseModeToggle, { useResponseMode } from "./ResponseModeToggle";
 
 // ── Signature upload constraints ───────────────────────────────────────────
 const MIN_SIG_BYTES = 5 * 1024;
@@ -238,6 +247,37 @@ const truncateSignaturesForDisplay = (text) => {
   );
 };
 
+// ── History prompts carry uploads as plain text ─────────────────────────────
+//   "<question>\n\nUploaded files:\n• clients/549/2026-10-22/<session>/<uuid>-<uuid>-Name.pdf"
+// Pull that list out so it renders as file cards above the text, like a live send.
+const UUID_PREFIX_RE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-)+/i;
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg|heic)$/i;
+
+const fileNameFromPath = (path = "") => {
+  const last = path.trim().split(/[\\/]/).pop() || path.trim();
+  return last.replace(UUID_PREFIX_RE, "") || last;
+};
+
+const splitUploadedFiles = (prompt = "") => {
+  if (typeof prompt !== "string") return { text: prompt, attachments: [] };
+
+  const match = prompt.match(/(^|\n)[ \t]*Uploaded files:[ \t]*\r?\n((?:[ \t]*[•\-*][^\n]*(?:\r?\n|$))+)/i);
+  if (!match) return { text: prompt, attachments: [] };
+
+  const attachments = match[2]
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[ \t]*[•\-*][ \t]*/, "").trim())
+    .filter(Boolean)
+    .map((path) => {
+      const name = fileNameFromPath(path);
+      // No viewable URL in history, so every file shows the document icon
+      return { name, isImage: IMAGE_EXT_RE.test(name), url: null, path };
+    });
+
+  const text = (prompt.slice(0, match.index) + prompt.slice(match.index + match[0].length)).trim();
+  return { text, attachments };
+};
+
 const Historysenariopage = () => {
   const { user } = useAuth();
   const userid = user?.id;
@@ -255,7 +295,6 @@ const Historysenariopage = () => {
   const [messages, setMessages] = useState([]);
   const [sendDisabled, setSendDisabled] = useState(true);
   const [isUserAtBottom, setIsUserAtBottom] = useState(true);
-  const [fileInputs, setFileInputs] = useState([]);
   const [pendingIndex, setPendingIndex] = useState(null);
   const [audioRecording, setAudioRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState(null);
@@ -274,6 +313,8 @@ const Historysenariopage = () => {
   const [placeholderModal, setPlaceholderModal] = useState({ open: false, values: {} });
   // ── Locked answer popup (unlock-ku credit illa na) ──
   const [lockedModal, setLockedModal] = useState({ open: false, message: "" });
+  // false | "trial" (never used trial) | "expired" (trial already used, no active plan)
+  const [creditModal, setCreditModal] = useState(false);
   const [activeFieldKey, setActiveFieldKey] = useState(null);
   const [inlineEditKey, setInlineEditKey] = useState(null);
   const autoOpenedDocIdsRef = useRef(new Set());
@@ -285,6 +326,29 @@ const Historysenariopage = () => {
   const MIN_PANEL_WIDTH = 370;
   const MAX_PANEL_WIDTH_RATIO = 0.38;
   const MAX_FILES = 5;
+  // ── Cross-examination popup ──
+  const [crossExamOpen, setCrossExamOpen] = useState(false);
+  // ── Quick / Thinking → sent as `response_mode` (default "quick") ──
+  const [responseMode, setResponseMode] = useResponseMode();
+  // ── Cross-examination question editor (side panel) → { userId, setId } | null ──
+  const [crossExamPanel, setCrossExamPanel] = useState(null);
+  // ── Playbook draft panel (event: playbook) → { userId, matterId, mode, documentType, refreshKey } | null ──
+  const [playbookPanel, setPlaybookPanel] = useState(null);
+
+  // Attachments upload on pick; /completion only receives their document_ids.
+  const {
+    docs: attachments,
+    documentIds,
+    hasPending,
+    addFiles,
+    removeDoc,
+    clear: clearAttachments,
+  } = useDocumentUploads({
+    userid,
+    sessionId: session_id,
+    maxFiles: MAX_FILES,
+    onError: (msg) => toast.error(msg),
+  });
 
   // ── Documents extracted from every bot message ────────────────────────────
   const allDocuments = useMemo(() => {
@@ -347,7 +411,7 @@ const Historysenariopage = () => {
 
     const handlePointerMove = (e) => {
       const delta = resizeStartRef.current.startX - e.clientX;
-      const maxWidth = window.innerWidth * MAX_PANEL_WIDTH_RATIO;
+      const maxWidth = window.innerWidth * (crossExamPanel || playbookPanel ? 0.6 : MAX_PANEL_WIDTH_RATIO);
       const next = Math.min(
         Math.max(resizeStartRef.current.startWidth + delta, MIN_PANEL_WIDTH),
         maxWidth
@@ -363,7 +427,7 @@ const Historysenariopage = () => {
       document.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("pointerup", handlePointerUp);
     };
-  }, [isResizing]);
+  }, [isResizing, crossExamPanel, playbookPanel]);
 
   useEffect(() => {
     autoOpenedDocIdsRef.current = new Set();
@@ -372,11 +436,13 @@ const Historysenariopage = () => {
     const fetchScenario = async () => {
       setHistoryLoading(true);
       try {
-        const response = await axiosInstance.get(`/history/historytest/${session_id}`);
+        const response = await axiosInstance.get(`/history/historyfull/${session_id}`);
         const fetchedScenario = response.data || { messages: [] };
 
-        const historicalMessages = (fetchedScenario.messages || []).flatMap((msg) => [
-          { sender: "you", message: msg.prompt || "", copied: false },
+        const historicalMessages = (fetchedScenario.messages || []).flatMap((msg) => {
+          const { text, attachments } = splitUploadedFiles(msg.prompt || "");
+          return [
+          { sender: "you", message: text, copied: false, attachments },
           {
             sender: "bot",
             // locked -> teaser (blur), illa na -> full answer
@@ -387,24 +453,45 @@ const Historysenariopage = () => {
             feedback:
               msg.rating === 1 ? "up" : msg.rating === -1 ? "down" : undefined,
             followupQuestions: msg.followup_questions || undefined,
+            // Backend history-la cross_exam_set save pannirundha adhu; illana answer text-la `cx_…` irundhu edukkum.
+            // userId illana openCrossExamPanel-la logged-in userid fallback aagum (inga userid use panna dep warning varum)
+            crossExamSet: msg.cross_exam_set
+              ? { ...msg.cross_exam_set, ...parseCrossExamEvent(msg.cross_exam_set) }
+              : undefined,
+            // Backend history-la playbook checkpoint save pannirundha adhu; illana text-la `mat_…` id
+            playbook: msg.playbook
+              ? { ...msg.playbook, ...parsePlaybookEvent(msg.playbook) }
+              : undefined,
             // ── lock state ──
             isPartial: !!msg.locked,
             locked: !!msg.locked,
           },
-        ]);
+          ];
+        });
 
         setMessages(historicalMessages);
+
+        // ── Toggle-a indha chat-oda saved mode-ku set pannu ──
+        // session-level response_mode → illana kadaisi message-oda mode.
+        // Rendum illana (pazhaya chats) → "quick".
+        const msgs = fetchedScenario.messages || [];
+        const savedMode =
+          fetchedScenario.response_mode ||
+          [...msgs].reverse().find((m) => m?.response_mode)?.response_mode;
+        setResponseMode(savedMode || "quick", { persist: false });
+
         scrollToBottom();
       } catch (error) {
         console.error("Error fetching scenario data:", error);
         setMessages([]);
+        setResponseMode("quick", { persist: false });
       } finally {
         setHistoryLoading(false);
       }
     };
 
     fetchScenario();
-  }, [session_id]);
+  }, [session_id, setResponseMode]);
 
   // ── Cancellation ──────────────────────────────────────────────────────────
   const cancelActiveStream = async ({ markCancelledInUI = false } = {}) => {
@@ -514,8 +601,10 @@ const Historysenariopage = () => {
   };
 
   useEffect(() => {
-    setSendDisabled(textInput.trim() === "" && fileInputs.length === 0 && !audioBlob);
-  }, [textInput, fileInputs.length, audioBlob]);
+    setSendDisabled(
+      (textInput.trim() === "" && attachments.length === 0 && !audioBlob) || hasPending
+    );
+  }, [textInput, attachments.length, audioBlob, hasPending]);
 
   const handleInput = () => {
     const textarea = textareaRef.current;
@@ -535,8 +624,10 @@ const Historysenariopage = () => {
     if (!planData) return false;
     const userActive = planData?.user_active;
     const subDetails = planData?.plan?.sub_Details;
+    // free_tier 1 na direct allow (same as Scenario page)
+    if (Number(userActive?.free_tier) === 1) return true;
     const activeplan = Number(userActive?.activeplan);
-    // Setup plan innum vaanga la -> block
+    // Plan innum vaanga la -> block
     if (activeplan !== 1) return false;
     const sub_id = userActive?.sub_id;
     // activeplan 1, aana subscription edhuvum illa (sub_id/status illa) -> allow
@@ -547,6 +638,33 @@ const Historysenariopage = () => {
 
     return isStatusValid;
   }, [planData, planLoading]);
+
+  const activePlan = useMemo(() => {
+    if (!planData) return null;
+    return Number(planData?.user_active?.activeplan);
+  }, [planData]);
+
+  // trial 0 → never used the 7-day trial (first-time user), trial 1 → already used
+  const trialUsed = useMemo(
+    () => Number(planData?.user_active?.trial) === 1,
+    [planData]
+  );
+
+  // Central gate (same as Scenario page):
+  //   activeplan 0 + trial 0 → "7 days trial" popup
+  //   activeplan 0 + trial 1 → "plan ended" popup
+  //   anything else          → toast
+  const ensureAllowed = useCallback(() => {
+    if (isAllowed === false) {
+      if (activePlan === 0) {
+        setCreditModal(trialUsed ? "expired" : "trial");
+      } else {
+        toast.error("Please upgrade your plan to continue.");
+      }
+      return false;
+    }
+    return true;
+  }, [isAllowed, activePlan, trialUsed]);
 
   // ── Streaming ─────────────────────────────────────────────────────────────
   const consumeStream = async (res, botIndex, requestId) => {
@@ -627,6 +745,42 @@ const Historysenariopage = () => {
                   return updated;
                 });
               }
+            } else if (currentEvent === "cross_exam_set") {
+              let parsed = null;
+              try {
+                parsed = JSON.parse(payload);
+              } catch (err) {
+                console.error("Failed to parse cross_exam_set payload:", err);
+              }
+              const info = parseCrossExamEvent(parsed, userid);
+              if (info.setId) {
+                setMessages((prev) => {
+                  if (activeRequestIdRef.current !== requestId || !prev[botIndex]) return prev;
+                  const updated = [...prev];
+                  updated[botIndex] = { ...updated[botIndex], crossExamSet: { ...parsed, ...info } };
+                  return updated;
+                });
+              }
+            } else if (currentEvent === "playbook") {
+              // { kind: "draft_checkpoint", matter_id, document_type, mode, ready, blocking, contradictions, next_deadline, title, api }
+              let parsed = null;
+              try {
+                parsed = JSON.parse(payload);
+              } catch (err) {
+                console.error("Failed to parse playbook payload:", err);
+              }
+              const info = parsePlaybookEvent(parsed, userid);
+              if (info.matterId) {
+                setMessages(prev => {
+                  if (activeRequestIdRef.current !== requestId) return prev;
+                  if (!prev[botIndex]) return prev;
+                  const updated = [...prev];
+                  updated[botIndex] = { ...updated[botIndex], playbook: { ...parsed, ...info } };
+                  return updated;
+                });
+                // Same matter panel already open-aa irundha fresh data load pannu
+                setPlaybookPanel(p => (p && p.matterId === info.matterId ? { ...p, refreshKey: Date.now() } : p));
+              }
             } else if (currentEvent === "message_id") {
               let parsedId = null;
               try {
@@ -675,7 +829,7 @@ const Historysenariopage = () => {
     }
   };
 
-  const streamToBot = async (messageText, botIndex, requestId, extraFormFields = {}) => {
+  const streamToBot = async (messageText, botIndex, requestId, extraFormFields = {}, docIds = []) => {
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
@@ -686,7 +840,9 @@ const Historysenariopage = () => {
     formData.append("mobile_no", userphone);
     formData.append("role", userrole);
     formData.append("state", state);
-    fileInputs.forEach((file) => formData.append("files", file));
+    formData.append("response_mode", responseMode || "quick");
+    // Files are uploaded separately — send only their ids
+    if (docIds.length) formData.append("document_ids", JSON.stringify(docIds));
     if (audioBlob) {
       const ext = audioBlob.type.includes("webm") ? "webm"
         : audioBlob.type.includes("mp4") ? "mp4"
@@ -725,56 +881,56 @@ const Historysenariopage = () => {
   const sendMessageWithHistory = async (e, messageText, currentMessages) => {
     e.preventDefault();
     if (planLoading) return;
-    if (isAllowed === false) {
-      toast.error("Please upgrade your plan to continue.");
-      return;
-    }
+    if (!ensureAllowed()) return;
     if (!messageText.trim()) return;
 
     setLoading(true);
     const botIndex = currentMessages.length - 1;
     const requestId = ++activeRequestIdRef.current;
     scrollToBottom();
-    await streamToBot(messageText, botIndex, requestId);
+    await streamToBot(messageText, botIndex, requestId, {}, currentMessages[botIndex - 1]?.documentIds || []);
   };
 
-  const sendMessage = async (e) => {
+  // `overrideText` lets the cross-examination popup send its own prompt
+  // (with any attached files) without touching the composer text.
+  const sendMessage = async (e, overrideText) => {
     e.preventDefault();
+    const messageText = typeof overrideText === "string" ? overrideText : textInput;
     if (planLoading) return;
-    if (isAllowed === false) {
-      toast.error("Please upgrade your plan to continue.");
+    if (!ensureAllowed()) return;
+    if (!messageText.trim() && attachments.length === 0 && !audioBlob) return;
+    // Send only after every file is uploaded AND processed (status "ready")
+    if (hasPending) {
+      toast.info("Please wait — files are still processing.");
       return;
     }
-    if (!textInput.trim() && fileInputs.length === 0 && !audioBlob) return;
-    if (loading) await cancelActiveStream();
-
-    setLoading(true);
-
-    const newMessages = [...messages];
-    let youIndex = null;
-
-    if (textInput.trim()) {
-      newMessages.push({ sender: "you", message: textInput, copied: false });
-      youIndex = newMessages.length - 1;
+    const sentAttachments = attachments.filter((d) => d.documentId && d.status !== "failed" && d.status !== "error");
+    const sentIds = documentIds;
+    if (!messageText.trim() && sentIds.length === 0 && !audioBlob) return;
+    if (loading) {
+      await cancelActiveStream();
     }
 
-    fileInputs.forEach((file) => {
+    setLoading(true);
+    const newMessages = [...messages];
+
+    // Files + text go into ONE "you" message — files render above the text
+    const fileCards = sentAttachments.map(({ file }) => {
       const isImage = file.type.startsWith("image/");
-      newMessages.push({
-        sender: "imageyou",
-        message: (
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <img
-              src={isImage ? URL.createObjectURL(file) : defaultPdfImage}
-              alt={file.name}
-              className="imageyou"
-              style={{ width: "50px", height: "50px" }}
-            />
-            <p className="mb-0">{file.name}</p>
-          </div>
-        ),
-      });
+      return { name: file.name, isImage, url: isImage ? URL.createObjectURL(file) : null };
     });
+
+    let youIndex = null;
+    if (messageText.trim() || fileCards.length) {
+      newMessages.push({
+        sender: "you",
+        message: messageText,
+        copied: false,
+        attachments: fileCards,
+        documentIds: sentIds,
+      });
+      youIndex = newMessages.length - 1;
+    }
 
     if (audioBlob) {
       newMessages.push({
@@ -792,26 +948,62 @@ const Historysenariopage = () => {
 
     newMessages.push({ sender: "bot", message: "", copied: false });
     const botIndex = newMessages.length - 1;
-    const messageText = textInput;
     const requestId = ++activeRequestIdRef.current;
 
     setPendingIndex(youIndex);
     setMessages(newMessages);
     setAudioBlob(null);
-    setTextInput("");
-    setFileInputs([]);
+    // Popup send → composer-la user type panna text-a clear panna vendaam
+    if (typeof overrideText !== "string") setTextInput("");
+    clearAttachments();
     const fileInputElement = document.getElementById("file-input");
     if (fileInputElement) fileInputElement.value = "";
 
-    await streamToBot(messageText, botIndex, requestId);
+    await streamToBot(messageText, botIndex, requestId, {}, sentIds);
+  };
+
+  // ── Cross-examination popup submit ─────────────────────────────────────────
+  // Return false → popup open-aave irukkum (form data pogaadhu)
+  // ── Cross-exam popup: indha chat-la irukkura documents (names + ids) ──
+  const crossExamDocs = useMemo(() => {
+    const names = new Set();
+    const ids = new Set();
+    const list = [];
+    const add = (name) => {
+      if (name && !names.has(name)) {
+        names.add(name);
+        list.push({ name });
+      }
+    };
+    messages.forEach((m) => {
+      (m.attachments || []).forEach((a) => add(a?.name));
+      (m.documentIds || []).forEach((id) => id && ids.add(id));
+    });
+    // composer-la upload aagi ready-aa irukkura files
+    (attachments || []).forEach((d) => {
+      if (d?.documentId && d.status !== "failed" && d.status !== "error") {
+        add(d.file?.name || d.name);
+        ids.add(d.documentId);
+      }
+    });
+    return { list, ids: [...ids] };
+  }, [messages, attachments]);
+
+  const handleCrossExamSubmit = async (prompt) => {
+    if (planLoading) return false;
+    if (hasPending) {
+      toast.info("Please wait — files are still processing.");
+      return false;
+    }
+    if (!ensureAllowed()) return false;
+    setCrossExamOpen(false);
+    await sendMessage({ preventDefault: () => {} }, prompt);
+    return true;
   };
 
   const handleFollowupClick = async (question, extraFormFields = {}) => {
     if (planLoading) return;
-    if (isAllowed === false) {
-      toast.error("Please upgrade your plan to continue.");
-      return;
-    }
+    if (!ensureAllowed()) return;
     if (loading) await cancelActiveStream();
 
     setLoading(true);
@@ -862,7 +1054,7 @@ const Historysenariopage = () => {
 
     try {
       const res = await fetch(
-        `${config.apiBaseUrl}/retry/${userid}/${msg.sessionId}/${msg.messageId}`,
+        `${config.apiBaseUrl}/retry/${userid}/${msg.sessionId}/${msg.messageId}?response_mode=${encodeURIComponent(responseMode || "quick")}`,
         { method: "POST", signal: controller.signal }
       );
       await consumeStream(res, index, requestId);
@@ -1045,6 +1237,70 @@ const Historysenariopage = () => {
     setOpenDocId(docId);
   };
 
+  // ── Cross-examination editor panel ────────────────────────────────────────
+  const getCrossExamInfo = (msg) => {
+    if (msg?.crossExamSet?.setId) return msg.crossExamSet;
+    const setId = findSetIdInText(msg?.message);
+    return setId ? { setId, userId: userid } : null;
+  };
+
+  const openCrossExamPanel = (info) => {
+    if (!info?.setId) return;
+    closeDocumentPanel();
+    setPlaybookPanel(null);
+    setCrossExamPanel({ userId: info.userId || userid, setId: info.setId });
+    setPanelWidth((w) => Math.max(w, Math.min(620, Math.round(window.innerWidth * 0.45))));
+  };
+
+  const closeCrossExamPanel = () => setCrossExamPanel(null);
+
+  // ── Playbook draft panel ────────────────────────────────────────────────────
+  // Live stream-la `playbook` event; reload/history-la answer text-la irukkura `mat_…` id
+  const getPlaybookInfo = (msg) => {
+    if (msg?.playbook?.matterId) return msg.playbook;
+    const matterId = findMatterIdInText(msg?.message);
+    if (!matterId) return null;
+    return { matterId, mode: findModeInText(msg?.message) || "professional", documentType: null };
+  };
+
+  const openPlaybookPanel = (info) => {
+    if (!info?.matterId) return;
+    closeDocumentPanel();                       // oru neram oru panel mattum
+    setCrossExamPanel(null);
+    setPlaybookPanel({
+      userId: info.userId || userid,            // backend `api`-la vara 549 illa — logged-in user
+      matterId: info.matterId,
+      mode: info.mode || "professional",
+      documentType: info.documentType || null,
+      refreshKey: Date.now(),
+    });
+    setPanelWidth(w => Math.max(w, Math.min(640, Math.round(window.innerWidth * 0.45))));
+  };
+
+  const closePlaybookPanel = () => setPlaybookPanel(null);
+
+  useEffect(() => {
+    if (openDocId) setPlaybookPanel(null);
+  }, [openDocId]);
+
+  useEffect(() => {
+    setPlaybookPanel(null);
+  }, [session_id]);
+
+
+  useEffect(() => {
+    if (openDocId) setCrossExamPanel(null);
+  }, [openDocId]);
+
+  // Vera history session-ku pona panel close
+  useEffect(() => {
+    setCrossExamPanel(null);
+  }, [session_id]);
+
+  const notifyToast = useCallback((type, text) => {
+    (toast[type] || toast)(text);
+  }, []);
+
   const closeDocumentPanel = () => {
     setOpenDocId(null);
     setActiveFieldKey(null);
@@ -1162,26 +1418,10 @@ const Historysenariopage = () => {
     await handleFollowupClick(prompt, extraFields);
   };
 
+  // Upload starts immediately; the chip shows progress from the events stream
   const handleFileChange = (e) => {
-    const newFiles = Array.from(e.target.files || []);
-    const availableSlots = MAX_FILES - fileInputs.length;
-
-    if (availableSlots <= 0) {
-      toast.error(`You can upload a maximum of ${MAX_FILES} files.`);
-    } else if (newFiles.length > availableSlots) {
-      toast.error(`You can upload a maximum of ${MAX_FILES} files.`);
-      setFileInputs((prev) => [...prev, ...newFiles.slice(0, availableSlots)]);
-    } else {
-      setFileInputs((prev) => [...prev, ...newFiles]);
-    }
-
+    addFiles(e.target.files);
     e.target.value = "";
-  };
-
-  const removeFile = (indexToRemove) => {
-    setFileInputs(fileInputs.filter((_, index) => index !== indexToRemove));
-    const fileInputElement = document.getElementById("file-input");
-    if (fileInputElement) fileInputElement.value = "";
   };
 
   const copyMessage = async (msg, index) => {
@@ -1400,10 +1640,57 @@ const shareMessage = (msg) => {
 
   return (
     <div
-      className={`main-container-ss${sidePanelDoc ? " doc-panel-open" : ""}${isResizing ? " doc-panel-resizing" : ""}`}
-      style={sidePanelDoc ? { "--doc-panel-width": `${panelWidth}px` } : undefined}
+      className={`main-container-ss${sidePanelDoc || crossExamPanel || playbookPanel ? " doc-panel-open" : ""}${isResizing ? " doc-panel-resizing" : ""}`}
+      style={sidePanelDoc || crossExamPanel || playbookPanel ? { "--doc-panel-width": `${panelWidth}px` } : undefined}
     >
       <ToastContainer />
+
+      {/* ── Credit / Trial Modal ───────────────────────────────────────────── */}
+      {creditModal && (
+        <div className="edit-modal-overlay" onClick={() => setCreditModal(false)}>
+          <div className="credit-modal-box" onClick={(e) => e.stopPropagation()}>
+            <div className="credit-modal-icon">
+              <FontAwesomeIcon icon={faTriangleExclamation} />
+            </div>
+            {creditModal === "trial" ? (
+              <>
+                <h6 className="credit-modal-title">You don't have credits to proceed</h6>
+                <p className="credit-modal-text">
+                  Get <strong>300 credits to continue your 7 Days </strong> trial.
+                  <br />
+                  <span className="credit-modal-note">First-time users only.</span>
+                </p>
+              </>
+            ) : (
+              <>
+                <h6 className="credit-modal-title">Your plan has ended</h6>
+                <p className="credit-modal-text">
+                  Choose a <strong>3, 6 or 12 month plan</strong> to continue using JuristBot.
+                </p>
+              </>
+            )}
+            <div className="credit-modal-actions">
+              <button
+                type="button"
+                className="credit-modal-cancel"
+                onClick={() => setCreditModal(false)}
+              >
+                Maybe later
+              </button>
+              <button
+                type="button"
+                className="credit-modal-cta"
+                onClick={() => {
+                  setCreditModal(false);
+                  navigate("/subscription");
+                }}
+              >
+                {creditModal === "trial" ? "Pay Now" : "View plans"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Locked Answer Popup (unlock-ku credit illa) ────────────────────── */}
       {lockedModal.open && (
@@ -1440,6 +1727,17 @@ const shareMessage = (msg) => {
         </div>
       )}
       {/* ──────────────────────────────────────────────────────────────────── */}
+
+      {/* ── Cross-examination Modal ────────────────────────────────────────── */}
+      <CrossExamModal
+        open={crossExamOpen}
+        onClose={() => setCrossExamOpen(false)}
+        onSubmit={handleCrossExamSubmit}
+        userId={userid}
+        sessionId={session_id}
+        documents={crossExamDocs.list}
+        documentIds={crossExamDocs.ids}
+      />
 
       {/* ── Edit Modal ─────────────────────────────────────────────────────── */}
       {editModal.open && (
@@ -1550,6 +1848,38 @@ const shareMessage = (msg) => {
             />
           </div>
         </div>
+      )}
+
+      {/* ── Cross-examination Question Editor (side panel) ─────────────────── */}
+      {crossExamPanel && (
+        <CrossExamPanel
+          key={crossExamPanel.setId}
+          userId={crossExamPanel.userId}
+          setId={crossExamPanel.setId}
+          onClose={closeCrossExamPanel}
+          width={panelWidth}
+          isResizing={isResizing}
+          onResizeStart={handleResizeStart}
+          notify={notifyToast}
+        />
+      )}
+
+      {/* ── Playbook Draft (side panel) ─────────────────────────────────────── */}
+      {playbookPanel && (
+        <PlaybookPanel
+          key={playbookPanel.matterId}
+          userId={playbookPanel.userId}
+          matterId={playbookPanel.matterId}
+          mode={playbookPanel.mode}
+          documentType={playbookPanel.documentType}
+          sessionId={session_id}
+          refreshKey={playbookPanel.refreshKey}
+          onClose={closePlaybookPanel}
+          width={panelWidth}
+          isResizing={isResizing}
+          onResizeStart={handleResizeStart}
+          notify={notifyToast}
+        />
       )}
 
       {/* ── Fill Placeholders Modal ────────────────────────────────────────── */}
@@ -1664,6 +1994,55 @@ const shareMessage = (msg) => {
                         )}
 
                         {renderBotMessage(msg, index)}
+
+                        {/* ── Open question editor (cross_exam_set) ── */}
+                        {(() => {
+                          const cx = msg.message && !msg.locked ? getCrossExamInfo(msg) : null;
+                          if (!cx) return null;
+                          const isOpen = crossExamPanel?.setId === cx.setId;
+                          return (
+                            <button
+                              type="button"
+                              className={`cxp-open-btn${isOpen ? " active" : ""}`}
+                              onClick={() => (isOpen ? closeCrossExamPanel() : openCrossExamPanel(cx))}
+                            >
+                              <FontAwesomeIcon icon={faCircleQuestion} />
+                              {isOpen ? "Close question editor" : "Open question editor"}
+                              {typeof cx.questions === "number" && (
+                                <span className="cxp-open-meta">· {cx.questions} questions</span>
+                              )}
+                            </button>
+                          );
+                        })()}
+
+                        {/* ── Open playbook draft (playbook event) ── */}
+                        {(() => {
+                          const pb = msg.message && !msg.locked ? getPlaybookInfo(msg) : null;
+                          if (!pb) return null;
+                          const isOpen = playbookPanel?.matterId === pb.matterId;
+                          const todo = (pb.blocking || 0) + (pb.contradictions || 0);
+                          const dl = pb.nextDeadline || pb.next_deadline;
+                          return (
+                            <button
+                              type="button"
+                              className={`cxp-open-btn pbp-open-btn${isOpen ? " active" : ""}`}
+                              onClick={() => (isOpen ? closePlaybookPanel() : openPlaybookPanel(pb))}
+                            >
+                              <FontAwesomeIcon icon={faFileSignature} />
+                              {isOpen ? "Close playbook draft" : "Open playbook draft"}
+                              {pb.ready ? (
+                                <span className="pbp-open-meta">· ready to draft</span>
+                              ) : todo > 0 ? (
+                                <span className="pbp-open-meta">· {todo} to resolve</span>
+                              ) : null}
+                              {dl?.date_text && (
+                                <span className={`pbp-open-meta${dl.days_left <= 5 ? " urgent" : ""}`}>
+                                  · {dl.label?.toLowerCase().startsWith("send") ? "notice by" : "next"} {dl.date_text}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })()}
                       </div>
                     </div>
 
@@ -1748,11 +2127,27 @@ const shareMessage = (msg) => {
                   </>
                 ) : msg.sender === "you" ? (
                   <div className="user-message-wrapper">
-                    <div className="user-bubble-group">
-                      <pre>{truncateSignaturesForDisplay(msg.message)}</pre>
-                    </div>
+                    {msg.attachments?.length > 0 && (
+                      <div className="user-attachments">
+                        {msg.attachments.map((att, ai) => (
+                          <div className="user-attachment" key={`${att.name}-${ai}`} title={att.name}>
+                            <img
+                              src={att.isImage && att.url ? att.url : defaultPdfImage}
+                              alt=""
+                              className={att.isImage && att.url ? "user-attachment-thumb" : "user-attachment-icon"}
+                            />
+                            <span className="user-attachment-name">{att.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {msg.message && (
+                      <div className="user-bubble-group">
+                        <pre>{truncateSignaturesForDisplay(msg.message)}</pre>
+                      </div>
+                    )}
                     <div className="user-bubble-actions">
-                      {typeof msg.message === "string" && (
+                      {typeof msg.message === "string" && msg.message && (
                         <span
                           className="material-symbols-outlined prompt-edit-icon"
                           title="Copy message"
@@ -1761,7 +2156,7 @@ const shareMessage = (msg) => {
                           {msg.copied ? "check" : "content_copy"}
                         </span>
                       )}
-                      {typeof msg.message === "string" && index !== pendingIndex && (
+                      {typeof msg.message === "string" && msg.message && index !== pendingIndex && (
                         <span
                           className="material-symbols-outlined prompt-edit-icon"
                           title="Edit message"
@@ -1784,25 +2179,7 @@ const shareMessage = (msg) => {
       <div className="fixed-bottom-gg">
         <form onSubmit={sendMessage} className="message-form">
           <div className="d-flex align-items-center">
-            {fileInputs.length > 0 && (
-              <div className="file-previews-container d-flex gap-2">
-                {fileInputs.map((file, index) => (
-                  <div key={index} className="file-preview-item">
-                    <img
-                      src={file.type.startsWith("image/") ? URL.createObjectURL(file) : defaultPdfImage}
-                      className="image-preview-img"
-                      alt={file.name}
-                      title={file.name}
-                    />
-                    <FontAwesomeIcon
-                      icon={faTimes}
-                      className="delete-icon"
-                      onClick={() => removeFile(index)}
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
+            <AttachmentChips docs={attachments} onRemove={removeDoc} />
 
             {audioBlob && !audioRecording && (
               <div className="audio-preview mt-2">
@@ -1845,8 +2222,25 @@ const shareMessage = (msg) => {
               <label htmlFor="file-input">
                 <img src={require("../Assets/Vectoricon.png")} alt="Upload" className="icon-sent33" />
               </label>
+              {/* ── Quick / Thinking toggle ── */}
+              <ResponseModeToggle
+                value={responseMode}
+                onChange={setResponseMode}
+                disabled={loading}
+              />
             </div>
             <div className="d-flex align-items-center">
+              {/* ── Cross-examination popup trigger (mic pakkathula) ── */}
+              <button
+                type="button"
+                className="cx-trigger"
+                title="Prepare cross-examination"
+                aria-label="Prepare cross-examination"
+                onClick={() => setCrossExamOpen(true)}
+                disabled={loading}
+              >
+                <FontAwesomeIcon icon={faGavel} />
+              </button>
               <div className="d-flex align-items-center">
                 <FontAwesomeIcon
                   icon={faMicrophone}
@@ -1857,6 +2251,7 @@ const shareMessage = (msg) => {
               <button
                 type="button"
                 className="message-button"
+                title={!loading && hasPending ? "Wait until files finish uploading" : undefined}
                 onClick={loading ? stopStreaming : sendMessage}
                 disabled={!loading && sendDisabled}
               >

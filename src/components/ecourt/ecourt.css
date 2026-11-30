@@ -1,9 +1,9 @@
 /* Jurist Bot · eCourts pages. Scoped to .ecourt-app; follows the app theme via html[data-theme]. */
 
 .ecourt-app {
-  --ec-bg: #111113;
+  --ec-bg: #0B0B0D;
   --ec-grid: #1a1a1d;
-  --ec-panel: #17181b;
+  --ec-panel: #16161A;
   --ec-panel-2: #1f2024;
   --ec-input: #111113;
   --ec-border: #26272b;
@@ -42,7 +42,7 @@
 }
 
 [data-theme="light"] .ecourt-app {
-  --ec-bg: #f7f7f8;
+  --ec-bg: #f6f6f6;
   --ec-grid: #ededf0;
   --ec-panel: #ffffff;
   --ec-panel-2: #f4f4f5;
@@ -263,13 +263,42 @@
 .ecourt-app .ec-result-dot.ok { background: #34d399; color: #111113; }
 .ecourt-app .ec-result-dot.warn { background: var(--ec-orange-bg); color: var(--ec-orange-fg); }
 
+
+/* ---------- prices, My Cases, Acts ---------- */
+.ecourt-app .ec-cost {
+  font-size: 0.72rem; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap;
+  background: var(--ec-panel-2); color: var(--ec-muted); border: 1px solid var(--ec-border);
+}
+.ecourt-app .btn-ec .ec-cost { background: rgba(0, 0, 0, 0.12); color: var(--ec-accent-ink); border-color: transparent; }
+.ecourt-app .ec-updates { border-top: 1px solid var(--ec-row); padding-top: 6px; }
+.ecourt-app a.ec-mycases-strip { color: var(--ec-text); text-decoration: none; }
+.ecourt-app a.ec-mycases-strip:hover { border-color: var(--ec-accent-line); }
+.ecourt-app .ec-date-input { width: auto; min-width: 170px; }
+.ecourt-app .ec-section-text { font-family: Georgia, "Times New Roman", serif; line-height: 1.6; }
+
 @media (max-width: 575.98px) {
   .ecourt-app .ec-card { padding: 14px; }
   .ecourt-app .ec-date-col { width: auto; }
 }
+
+/* ── Confirm modal ────────────────────────────────────────────── */
+.ec-modal-backdrop {
+  position: fixed; inset: 0; z-index: 1050;
+  background: rgba(0,0,0,.55);
+  display: flex; align-items: center; justify-content: center;
+}
+.ec-modal {
+  background: var(--ec-panel-2); border: 1px solid var(--ec-border-2);
+  border-radius: 12px; padding: 24px; width: 90%; max-width: 420px;
+  box-shadow: 0 8px 32px rgba(0,0,0,.4);
+}
+.ec-modal-title { font-size: 1.1rem; font-weight: 600; color: var(--ec-fg); margin-bottom: 12px; }
+.ec-modal-body { font-size: .95rem; color: var(--ec-muted-color, #aaa); margin-bottom: 20px; line-height: 1.5; }
+.ec-modal-footer { display: flex; justify-content: flex-end; gap: 10px; }
 
 @media print {
   .top-nav, .navbars { display: none !important; }
   .ecourt-app { margin: 0; padding: 0; background: #fff; }
   .ecourt-app .btn { display: none !important; }
 }
+.ecourt-app .ec-result .row.g-1 > div { line-height: 1.55; }

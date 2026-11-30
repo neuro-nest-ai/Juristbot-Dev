@@ -6,7 +6,7 @@ import ReactMarkdown from "react-markdown";
 import { useAuth } from "../../../components/AuthContext";
 import Assessment from "./Assessment";
 import DiscussionForum from "./DiscussionForum";
-import config from '../../../components/config/config'
+import axiosInstance from '../../../components/config/apiconfig'
 
 
 const generateUUID = async () => {
@@ -17,7 +17,6 @@ const generateUUID = async () => {
   });
 };
 
-const WATCHTIME_API =`${config.apiBaseUrl}/course/modules-progress/updatewatchtime`;
 
 const WATCHTIME_INTERVAL = 10;
 
@@ -59,17 +58,12 @@ function Coursedetails() {
     }
   }, [module]);
 
-  // Wrap updateWatchTime in useCallback to memoize it
   const updateWatchTime = useCallback(async (seconds) => {
     try {
-      await fetch(WATCHTIME_API, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          user_id: userId,
-          module_id: module?.module_id || module?.id,
-          watched_seconds: Math.floor(seconds),
-        }),
+      await axiosInstance.post("/course/modules-progress/updatewatchtime", {
+        user_id: userId,
+        module_id: module?.module_id || module?.id,
+        watched_seconds: Math.floor(seconds), 
       });
 
       setLastSyncedTime(seconds);
@@ -85,7 +79,6 @@ function Coursedetails() {
       if (videoRef.current) {
         const current = videoRef.current.currentTime;
 
-        // Only sync if user actually progressed
         if (current - lastSyncedTime >= WATCHTIME_INTERVAL) {
           updateWatchTime(current);
         }
@@ -238,10 +231,10 @@ function Coursedetails() {
     const botId = Date.now().toString();
 
     try {
-      const res = await fetch("https://model.juristbot.ai/chat", {
+      const res = await fetch("https://model.juristbot.ai/course/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: userMsg.text, thread_id: threadId })
+        body: JSON.stringify({ message: userMsg.text, thread_id: threadId ,user_id: userId != null ? String(userId) : "",clear_history: false}),
       });
 
       const reader = res.body.getReader();

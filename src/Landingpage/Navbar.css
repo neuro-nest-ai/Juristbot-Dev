@@ -1,0 +1,340 @@
+/* ==========================================================
+   GLOBAL NAVBAR  (used on every page via <Navbar />)
+   Desktop (>=1200px): inline links + hover dropdown
+   Mobile / Tablet (<=1199px): right-side white panel + accordion
+   ========================================================== */
+
+.nav-bar-cls {
+  z-index: 1000;
+  background-color: #1C1C1C !important;
+  position: absolute;
+  top: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 92%;
+  border-radius: 58px;
+  padding: 10px;
+  overflow: visible;
+}
+
+.jb-nav-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  padding: 0;
+}
+
+.jb-logo-wrap {
+  display: flex;
+  justify-content: flex-start;
+  flex-shrink: 0;
+}
+
+.landinglogo {
+  width: 100%;
+  max-width: 240px;
+  height: auto;
+  display: block;
+  padding: 2px;
+}
+
+.nav-cls {
+  margin-right: 25px;
+  font-size: 16px;
+}
+
+/* Login button (kept here so it works on pages without Landing.css) */
+.nav-bar-cls .juristbotAIbtn {
+  background-image: linear-gradient(#ffae00, #ffcc00);
+  padding: 8px 25px;
+  border-radius: 30px;
+  font-family: "Figtree", sans-serif;
+  color: #000000;
+  font-size: 16px;
+  font-weight: 600;
+  outline: none;
+  border: 1px solid rgba(255, 196, 43, 1);
+  width: 100%;
+  max-width: 130px;
+  transition: all 0.3s ease;
+}
+
+/* ---------- Dropdown (shared) ---------- */
+.jb-dropdown {
+  position: relative;
+}
+
+.jb-dropdown-toggle {
+  background: none;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: inherit;
+}
+
+.jb-dropdown-toggle:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.jb-dropdown-caret {
+  font-size: 11px;
+  transition: transform 0.2s ease;
+}
+
+.jb-dropdown.open .jb-dropdown-caret {
+  transform: rotate(180deg);
+}
+
+.jb-dropdown-menu {
+  list-style: none;
+  margin: 0;
+}
+
+.jb-dropdown-item {
+  display: block;
+  text-decoration: none;
+  font-family: "Figtree", sans-serif;
+  font-weight: 500;
+  color: #3a3a3a;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+/* ---------- Desktop ---------- */
+@media (min-width: 1200px) {
+  .navbar-toggler_2 {
+    display: none !important;
+  }
+
+  .jb-menu-panel {
+    display: flex !important;
+    flex: 1;
+    align-items: center;
+  }
+
+  .jb-nav-list {
+    flex-direction: row;
+    align-items: center;
+    margin: auto;
+  }
+
+  .massnav {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0px !important;
+  }
+
+  .jb-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 14px);
+    left: 50%;
+    transform: translateX(-50%) translateY(8px);
+    min-width: 240px;
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 8px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.2);
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+    z-index: 1300;
+  }
+
+  /* invisible bridge so hover doesn't break in the gap */
+  .jb-dropdown-menu::before {
+    content: "";
+    position: absolute;
+    top: -14px;
+    left: 0;
+    right: 0;
+    height: 14px;
+  }
+
+  .jb-dropdown.open .jb-dropdown-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  .jb-dropdown-item {
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 15px;
+    white-space: nowrap;
+  }
+
+  .jb-dropdown-item:hover,
+  .jb-dropdown-item.active {
+    background: #FFF1C5;
+    color: #000000;
+  }
+}
+
+/* ---------- Mobile / Tablet panel ---------- */
+@media (max-width: 1199px) {
+  .nav-bar-cls {
+    border-radius: 58px !important;
+    padding: 10px;
+  }
+
+  .landinglogo {
+    max-width: 200px;
+  }
+
+  .navbar-toggler_2 {
+    width: 40px;
+    height: 35px;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: none !important;
+    background: transparent;
+    color: #ffffff;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: none !important;
+    animation: jbSlideDown 0.5s ease forwards;
+  }
+
+  .navbar-toggler_2:focus {
+    outline: none;
+    box-shadow: none !important;
+  }
+
+  .jb-menu-panel {
+    display: none;
+  }
+
+  .jb-menu-panel.show {
+    display: block !important;
+    position: absolute;
+    top: calc(100% + 16px);
+    right: 0;
+    left: auto;
+    width: 240px;
+    max-height: calc(100vh - 140px);
+    overflow-y: auto;
+    background: #ffffff;
+    border-radius: 14px;
+    padding: 12px 0px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.2);
+    z-index: 1200;
+    animation: jbMenuIn 0.22s ease forwards;
+  }
+
+  .jb-menu-panel .jb-nav-list {
+    flex-direction: column;
+    width: 100%;
+    margin: 0 !important;
+    padding: 0;
+  }
+
+  .jb-menu-panel .nav-item {
+    width: 100%;
+    margin: 0 !important;
+    text-align: center;
+  }
+
+  .jb-menu-panel .nav-cls {
+    margin-right: 0px;
+  }
+
+  .jb-menu-panel .nav-link {
+    color: #3a3a3a !important;
+    font-size: 15px;
+    font-weight: 500;
+    padding: 10px 16px !important;
+    font-family: "Figtree", sans-serif;
+    transition: color 0.2s ease;
+  }
+
+  .jb-menu-panel .nav-link:hover,
+  .jb-menu-panel .nav-link.active {
+    color: #FFAE00 !important;
+  }
+
+  .jb-menu-panel .jb-dropdown-toggle {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* accordion submenu */
+  .jb-dropdown-menu {
+    margin: 0 14px;
+    padding: 0;
+    max-height: 0;
+    overflow: hidden;
+    background: #FFF8E1;
+    border-radius: 10px;
+    transition: max-height 0.25s ease, padding 0.25s ease;
+  }
+
+  .jb-dropdown.open .jb-dropdown-menu {
+    max-height: 400px;
+    padding: 6px 0;
+  }
+
+  .jb-dropdown-item {
+    padding: 8px 12px;
+    font-size: 14px;
+    text-align: center;
+  }
+
+  .jb-dropdown-item:hover,
+  .jb-dropdown-item.active {
+    color: #FFAE00;
+  }
+
+  .jb-menu-panel .massnav {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    padding: 8px 24px 0 !important;
+  }
+
+  .jb-menu-panel .juristbotAIbtn {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 30px;
+    padding: 9px 30px;
+  }
+}
+
+@media (max-width: 575px) {
+  .nav-bar-cls {
+    width: 94%;
+    top: 30px;
+  }
+  .landinglogo {
+    max-width: 175px;
+  }
+  .jb-menu-panel.show {
+    width: 240px;
+  }
+}
+
+@keyframes jbMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes jbSlideDown {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}

@@ -26,7 +26,7 @@ const decodeToken = (token) => {
       plan_id: decodedToken.plan_id,
       features: decodedToken.features,
       rp_sub_id: decodedToken.rp_sub_id,
-      trail: decodedToken.trial,
+      trial: decodedToken.trial,
       activeplan:decodedToken.activeplan,
       oldchat:decodedToken.oldchat,
       free_tier:decodedToken.free_tier

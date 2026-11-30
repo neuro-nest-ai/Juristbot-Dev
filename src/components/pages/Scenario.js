@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTimes, faArrowUp, faStop, faMicrophone, faCommentDots, faFileLines, faCircleQuestion, faScaleBalanced, faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
+import { faTimes, faArrowUp, faStop, faMicrophone, faCommentDots, faFileLines, faCircleQuestion, faScaleBalanced, faTriangleExclamation, faGavel, faBookOpen, faStore } from "@fortawesome/free-solid-svg-icons";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import defaultPdfImage from "../Assets/orangepdf.png";
@@ -12,7 +12,16 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext';
 import { usePlanData } from '../../hooks/usePlanData';
 import RichBlock from "./Richblock";
+import useDocumentUploads from "./useDocumentUploads";
+import AttachmentChips from "./AttachmentChips";
 import { extractRichBlocks } from "./parseblock";
+import CrossExamModal from "./CrossExamModal";
+import CrossExamPanel from "./CrossExamPanel";
+import { parseCrossExamEvent, findSetIdInText } from "./crossExamApi";
+import PlaybookPanel from "./PlaybookPanel";
+import { parsePlaybookEvent, findMatterIdInText, findModeInText } from "./playbookApi";
+import { faFileSignature } from "@fortawesome/free-solid-svg-icons";
+import ResponseModeToggle, { useResponseMode } from "./ResponseModeToggle";
 
 
 const BLOCK_RE = /:::(writing|placeholders)\{([^}]*)\}[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*:::/g;
@@ -617,6 +626,7 @@ const Scenario = () => {
   const state = user?.state;
   const location = useLocation();
   const navigate = useNavigate();
+  // false | "trial" (never used trial) | "expired" (trial already used, no active plan)
   const [creditModal, setCreditModal] = useState(false);
   const [scenarioId, setScenarioId] = useState(() => localStorage.getItem("session_id"));
   const { planData, planLoading } = usePlanData();
@@ -631,7 +641,6 @@ const Scenario = () => {
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
   const [isUserAtBottom, setIsUserAtBottom] = useState(true);
-  const [fileInputs, setFileInputs] = useState([]);
   const [panelWidth, setPanelWidth] = useState(350);
   const [isResizing, setIsResizing] = useState(false);
   const resizeStartRef = useRef({ startX: 0, startWidth: 350 });
@@ -641,18 +650,46 @@ const Scenario = () => {
   const abortControllerRef = useRef(null);
   const scenarioIdRef = useRef(scenarioId);
   const MAX_FILES = 5;
+  // ── Cross-examination popup ──
+  const [crossExamOpen, setCrossExamOpen] = useState(false);
+  // ── Quick / Thinking → sent as `response_mode` (default "quick") ──
+  const [responseMode, setResponseMode] = useResponseMode();
+  // ── Cross-examination question editor (side panel) → { userId, setId } | null ──
+  const [crossExamPanel, setCrossExamPanel] = useState(null);
+  // ── Playbook draft panel (event: playbook) → { userId, matterId, mode, documentType, refreshKey } | null ──
+  const [playbookPanel, setPlaybookPanel] = useState(null);
+
+  // Attachments upload on pick; /completion only receives their document_ids.
+  const {
+    docs: attachments,
+    documentIds,
+    hasPending,
+    addFiles,
+    removeDoc,
+    clear: clearAttachments,
+  } = useDocumentUploads({
+    userid,
+    sessionId: scenarioId,
+    maxFiles: MAX_FILES,
+    onError: (msg) => toast.error(msg),
+  });
   useEffect(() => {
     scenarioIdRef.current = scenarioId;
   }, [scenarioId]);
 
   const kpiPrompts = {
-    scenario: "Describe your legal scenario in detail, and I'll analyze it and provide actionable guidance.",
-    drafting: "I need help drafting a legal document. Please help me draft: ",
+    scenario: "My landlord in Coimbatore has asked me to vacate my rented house within 15 days without any written notice. I have been paying rent regularly for 3 years and have a rental agreement. What are my legal rights, and what steps should I take?",
+    drafting: "Please draft a bail application for my client Ravi Kumar, who is accused in a theft case. He has no prior criminal record, has a fixed address in Coimbatore, and has been in custody for 20 days.",
     cross: "I need cross-examination questions for the following witness testimony/case: ",
-    judgement: "Please summarize and analyze this court judgement: ",
+    judgement: "Summarize the Supreme Court judgement in Arnesh Kumar v. State of Bihar (2014). Explain the key takeaways on arrest in offences punishable up to 7 years, and how I can use them while arguing for bail. ",
   };
 
   const handleCardClick = (key) => {
+    // Cross Question card → open the cross-examination popup
+    if (key === "cross") {
+      setCrossExamOpen(true);
+      return;
+    }
     setTextInput(kpiPrompts[key]);
     setTimeout(() => {
       if (textareaRef.current) {
@@ -719,7 +756,7 @@ const Scenario = () => {
     if (location.state.newChat) {
       setMessages([]);
       setTextInput("");
-      setFileInputs([]);
+      clearAttachments();
       setAudioBlob(null);
     }
 
@@ -739,7 +776,7 @@ const Scenario = () => {
     }
 
     window.history.replaceState({}, document.title);
-  }, [location.state, cancelActiveStream]);
+  }, [location.state, cancelActiveStream, clearAttachments]);
 
   const [editModal, setEditModal] = useState({ open: false, index: null, text: "" });
   const editModalTextareaRef = useRef(null);
@@ -899,8 +936,10 @@ const Scenario = () => {
   // ──────────────────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    setSendDisabled(textInput.trim() === "" && fileInputs.length === 0 && !audioBlob);
-  }, [textInput, fileInputs.length, audioBlob]);
+    setSendDisabled(
+      (textInput.trim() === "" && attachments.length === 0 && !audioBlob) || hasPending
+    );
+  }, [textInput, attachments.length, audioBlob, hasPending]);
 
   useEffect(() => {
     if (messages.length > 0 && isUserAtBottom) {
@@ -959,18 +998,28 @@ const Scenario = () => {
     return Number(planData?.user_active?.activeplan);
   }, [planData]);
 
-  // Central gate: activeplan 0 → credit modal, illa na → toast
+  // trial 0 → user has never used the 7-day trial (first-time user)
+  // trial 1 → trial already used
+  const trialUsed = useMemo(
+    () => Number(planData?.user_active?.trial) === 1,
+    [planData]
+  );
+
+  // Central gate:
+  //   activeplan 0 + trial 0 → "7 days trial" popup (first-time user)
+  //   activeplan 0 + trial 1 → "plan ended" popup (trial already used)
+  //   anything else          → toast
   const ensureAllowed = useCallback(() => {
     if (isAllowed === false) {
       if (activePlan === 0) {
-        setCreditModal(true);          // first-time user → modal
+        setCreditModal(trialUsed ? "expired" : "trial");
       } else {
         toast.error("Please upgrade your plan to continue.");
       }
       return false;
     }
     return true;
-  }, [isAllowed, activePlan]);
+  }, [isAllowed, activePlan, trialUsed]);
 
   const consumeStream = async (res, botIndex, requestId) => {
     try {
@@ -1161,6 +1210,49 @@ const Scenario = () => {
                 });
               }
             }
+            else if (currentEvent === "cross_exam_set") {
+              // { set_id, title, witness, questions, version, api: "/cross-exam/{uid}/sets/{set_id}" }
+              let parsed = null;
+              try {
+                parsed = JSON.parse(payload);
+              } catch (err) {
+                console.error("Failed to parse cross_exam_set payload:", err);
+              }
+              const info = parseCrossExamEvent(parsed, userid);
+              if (info.setId) {
+                setMessages(prev => {
+                  if (activeRequestIdRef.current !== requestId) return prev;
+                  if (!prev[botIndex]) return prev;
+                  const updated = [...prev];
+                  updated[botIndex] = {
+                    ...updated[botIndex],
+                    crossExamSet: { ...parsed, ...info },
+                  };
+                  return updated;
+                });
+              }
+            }
+            else if (currentEvent === "playbook") {
+              // { kind: "draft_checkpoint", matter_id, document_type, mode, ready, blocking, contradictions, next_deadline, title, api }
+              let parsed = null;
+              try {
+                parsed = JSON.parse(payload);
+              } catch (err) {
+                console.error("Failed to parse playbook payload:", err);
+              }
+              const info = parsePlaybookEvent(parsed, userid);
+              if (info.matterId) {
+                setMessages(prev => {
+                  if (activeRequestIdRef.current !== requestId) return prev;
+                  if (!prev[botIndex]) return prev;
+                  const updated = [...prev];
+                  updated[botIndex] = { ...updated[botIndex], playbook: { ...parsed, ...info } };
+                  return updated;
+                });
+                // Same matter panel already open-aa irundha fresh data load pannu
+                setPlaybookPanel(p => (p && p.matterId === info.matterId ? { ...p, refreshKey: Date.now() } : p));
+              }
+            }
             else if (currentEvent === "message_id") {
               let parsedId = null;
               try {
@@ -1214,7 +1306,7 @@ const Scenario = () => {
     }
   };
 
-  const streamToBot = async (messageText, botIndex, requestId, extraFormFields = {}) => {
+  const streamToBot = async (messageText, botIndex, requestId, extraFormFields = {}, docIds = []) => {
     const controller = new AbortController();
     abortControllerRef.current = controller;
     const streamScenarioId = scenarioIdRef.current;
@@ -1226,7 +1318,9 @@ const Scenario = () => {
     formData.append("mobile_no", userphone);
     formData.append("role", userrole);
     formData.append("state", state);
-    fileInputs.forEach((file) => { formData.append("files", file); });
+    formData.append("response_mode", responseMode || "quick");
+    // Files are uploaded separately — send only their ids
+    if (docIds.length) formData.append("document_ids", JSON.stringify(docIds));
     if (audioBlob) {
       const ext = audioBlob.type.includes("webm") ? "webm"
         : audioBlob.type.includes("mp4") ? "mp4"
@@ -1271,43 +1365,52 @@ const Scenario = () => {
     const botIndex = currentMessages.length - 1;
     const requestId = ++activeRequestIdRef.current;
     scrollToBottom();
-    await streamToBot(messageText, botIndex, requestId);
+    await streamToBot(messageText, botIndex, requestId, {}, currentMessages[botIndex - 1]?.documentIds || []);
   };
 
-  const sendMessage = async (e) => {
+  // `overrideText` lets the cross-examination popup send its own prompt
+  // (with any attached files) without touching the composer text.
+  const sendMessage = async (e, overrideText) => {
     e.preventDefault();
+    const messageText = typeof overrideText === "string" ? overrideText : textInput;
     if (planLoading) {
       return;
     }
     if (!ensureAllowed()) return;
-    if (!textInput.trim() && fileInputs.length === 0 && !audioBlob) return;
+    if (!messageText.trim() && attachments.length === 0 && !audioBlob) return;
+    // Send only after every file is uploaded AND processed (status "ready")
+    if (hasPending) {
+      toast.info("Please wait — files are still processing.");
+      return;
+    }
+    const sentAttachments = attachments.filter((d) => d.documentId && d.status !== "failed" && d.status !== "error");
+    const sentIds = documentIds;
+    if (!messageText.trim() && sentIds.length === 0 && !audioBlob) return;
     if (loading) {
       await cancelActiveStream();
     }
 
     setLoading(true);
     const newMessages = [...messages];
-    let youIndex = null; // index of the "you" bubble we're about to add, if any
-    if (textInput.trim()) {
-      newMessages.push({ sender: "you", message: textInput, copied: false });
+
+    // Files + text go into ONE "you" message — files render above the text
+    const fileCards = sentAttachments.map(({ file }) => {
+      const isImage = file.type.startsWith("image/");
+      return { name: file.name, isImage, url: isImage ? URL.createObjectURL(file) : null };
+    });
+
+    let youIndex = null;
+    if (messageText.trim() || fileCards.length) {
+      newMessages.push({
+        sender: "you",
+        message: messageText,
+        copied: false,
+        attachments: fileCards,
+        documentIds: sentIds,
+      });
       youIndex = newMessages.length - 1;
     }
-    fileInputs.forEach((file) => {
-      const isImage = file.type.startsWith("image/");
-      newMessages.push({
-        sender: "imageyou",
-        message: (
-          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-            <img
-              src={isImage ? URL.createObjectURL(file) : defaultPdfImage} alt={file.name}
-              className="imageyou"
-              style={{ width: "50px", height: "50px" }}
-            />
-            <p className="mb-0">{file.name}</p>
-          </div>
-        ),
-      });
-    });
+
     if (audioBlob) {
       newMessages.push({
         sender: "imageyou",
@@ -1319,17 +1422,56 @@ const Scenario = () => {
     // Add empty bot message placeholder
     newMessages.push({ sender: "bot", message: "", copied: false });
     const botIndex = newMessages.length - 1;
-    const messageText = textInput;
     const requestId = ++activeRequestIdRef.current;
     setPendingIndex(youIndex);
     setMessages(newMessages);
     setAudioBlob(null);
-    setTextInput("");
-    setFileInputs([]);
+    // Popup send → composer-la user type panna text-a clear panna vendaam
+    if (typeof overrideText !== "string") setTextInput("");
+    clearAttachments();
     const fileInputElement = document.getElementById("file-input");
     if (fileInputElement) fileInputElement.value = "";
 
-    await streamToBot(messageText, botIndex, requestId);
+    await streamToBot(messageText, botIndex, requestId, {}, sentIds);
+  };
+
+  // ── Cross-examination popup submit ─────────────────────────────────────────
+  // Return false → popup open-aave irukkum (form data pogaadhu)
+  // ── Cross-exam popup: indha chat-la irukkura documents (names + ids) ──
+  const crossExamDocs = useMemo(() => {
+    const names = new Set();
+    const ids = new Set();
+    const list = [];
+    const add = (name) => {
+      if (name && !names.has(name)) {
+        names.add(name);
+        list.push({ name });
+      }
+    };
+    messages.forEach((m) => {
+      (m.attachments || []).forEach((a) => add(a?.name));
+      (m.documentIds || []).forEach((id) => id && ids.add(id));
+    });
+    // composer-la upload aagi ready-aa irukkura files
+    (attachments || []).forEach((d) => {
+      if (d?.documentId && d.status !== "failed" && d.status !== "error") {
+        add(d.file?.name || d.name);
+        ids.add(d.documentId);
+      }
+    });
+    return { list, ids: [...ids] };
+  }, [messages, attachments]);
+
+  const handleCrossExamSubmit = async (prompt) => {
+    if (planLoading) return false;
+    if (hasPending) {
+      toast.info("Please wait — files are still processing.");
+      return false;
+    }
+    if (!ensureAllowed()) return false;
+    setCrossExamOpen(false);
+    await sendMessage({ preventDefault: () => { } }, prompt);
+    return true;
   };
 
   const handleFollowupClick = async (question, extraFormFields = {}) => {
@@ -1352,28 +1494,10 @@ const Scenario = () => {
 
     await streamToBot(question, botIndex, requestId, extraFormFields);
   };
+  // Upload starts immediately; the chip shows progress from the events stream
   const handleFileChange = (e) => {
-    const newFiles = Array.from(e.target.files || []);
-    const availableSlots = MAX_FILES - fileInputs.length;
-
-    if (availableSlots <= 0) {
-      toast.error(`You can upload a maximum of ${MAX_FILES} files.`);
-    } else if (newFiles.length > availableSlots) {
-      toast.error(`You can upload a maximum of ${MAX_FILES} files.`);
-      setFileInputs((prev) => [...prev, ...newFiles.slice(0, availableSlots)]);
-    } else {
-      setFileInputs((prev) => [...prev, ...newFiles]);
-    }
-
+    addFiles(e.target.files);
     e.target.value = "";
-  };
-
-  const removeFile = (indexToRemove) => {
-    setFileInputs(fileInputs.filter((_, index) => index !== indexToRemove));
-    const fileInputElement = document.getElementById("file-input");
-    if (fileInputElement) {
-      fileInputElement.value = "";
-    }
   };
 
   const handleKeyPress = (e) => {
@@ -1538,7 +1662,7 @@ const Scenario = () => {
 
     try {
       const res = await fetch(
-        `${config.apiBaseUrl}/retry/${userid}/${msg.sessionId}/${msg.messageId}`,
+        `${config.apiBaseUrl}/retry/${userid}/${msg.sessionId}/${msg.messageId}?response_mode=${encodeURIComponent(responseMode || "quick")}`,
         { method: "POST", signal: controller.signal }
       );
       await consumeStream(res, index, requestId);
@@ -1561,6 +1685,73 @@ const Scenario = () => {
     if (!docId) return;
     setOpenDocId(docId);
   };
+
+  // ── Cross-examination editor panel ──────────────────────────────────────────
+  // Live stream la `cross_exam_set` event; reload/edit pannuna text-la irukkura `cx_…` id
+  const getCrossExamInfo = (msg) => {
+    if (msg?.crossExamSet?.setId) return msg.crossExamSet;
+    const setId = findSetIdInText(msg?.message);
+    return setId ? { setId, userId: userid } : null;
+  };
+
+  const openCrossExamPanel = (info) => {
+    if (!info?.setId) return;
+    closeDocumentPanel();                       // oru neram oru panel mattum
+    setPlaybookPanel(null);
+    setCrossExamPanel({ userId: info.userId || userid, setId: info.setId });
+    // Question editor-ku konjam width venum
+    setPanelWidth(w => Math.max(w, Math.min(620, Math.round(window.innerWidth * 0.45))));
+  };
+
+  const closeCrossExamPanel = () => setCrossExamPanel(null);
+
+  // ── Playbook draft panel ────────────────────────────────────────────────────
+  // Live stream-la `playbook` event; reload/history-la answer text-la irukkura `mat_…` id
+  const getPlaybookInfo = (msg) => {
+    if (msg?.playbook?.matterId) return msg.playbook;
+    const matterId = findMatterIdInText(msg?.message);
+    if (!matterId) return null;
+    return { matterId, mode: findModeInText(msg?.message) || "professional", documentType: null };
+  };
+
+  const openPlaybookPanel = (info) => {
+    if (!info?.matterId) return;
+    closeDocumentPanel();                       // oru neram oru panel mattum
+    setCrossExamPanel(null);
+    setPlaybookPanel({
+      userId: info.userId || userid,            // backend `api`-la vara 549 illa — logged-in user
+      matterId: info.matterId,
+      mode: info.mode || "professional",
+      documentType: info.documentType || null,
+      refreshKey: Date.now(),
+    });
+    setPanelWidth(w => Math.max(w, Math.min(640, Math.round(window.innerWidth * 0.45))));
+  };
+
+  const closePlaybookPanel = () => setPlaybookPanel(null);
+
+  useEffect(() => {
+    if (openDocId) setPlaybookPanel(null);
+  }, [openDocId]);
+
+  useEffect(() => {
+    if (messages.length === 0) setPlaybookPanel(null);
+  }, [messages.length]);
+
+
+  // Draft document panel open aana cross-exam panel close
+  useEffect(() => {
+    if (openDocId) setCrossExamPanel(null);
+  }, [openDocId]);
+
+  // New chat (messages clear) → panel close
+  useEffect(() => {
+    if (messages.length === 0) setCrossExamPanel(null);
+  }, [messages.length]);
+
+  const notifyToast = useCallback((type, text) => {
+    (toast[type] || toast)(text);
+  }, []);
 
   const closeDocumentPanel = () => {
     setOpenDocId(null);
@@ -1827,7 +2018,7 @@ const Scenario = () => {
       // Panel is anchored to the right edge, so dragging left (smaller clientX)
       // should grow the width.
       const delta = resizeStartRef.current.startX - e.clientX;
-      const maxWidth = window.innerWidth * MAX_PANEL_WIDTH_RATIO;
+      const maxWidth = window.innerWidth * (crossExamPanel || playbookPanel ? 0.6 : MAX_PANEL_WIDTH_RATIO);
       const next = Math.min(
         Math.max(resizeStartRef.current.startWidth + delta, MIN_PANEL_WIDTH),
         maxWidth
@@ -1843,35 +2034,35 @@ const Scenario = () => {
       document.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("pointerup", handlePointerUp);
     };
-  }, [isResizing]);
+  }, [isResizing, crossExamPanel, playbookPanel]);
 
-const shareMessage = (msg) => {
-  const plainText = msg
-    .replace(/\[\[.*?\]\]/g, "")
-    .replace(/\*\*(.*?)\*\*/g, "$1")
-    .replace(/\*(.*?)\*/g, "$1")
-    .replace(/#{1,6}\s?/g, "")
-    .trim();
+  const shareMessage = (msg) => {
+    const plainText = msg
+      .replace(/\[\[.*?\]\]/g, "")
+      .replace(/\*\*(.*?)\*\*/g, "$1")
+      .replace(/\*(.*?)\*/g, "$1")
+      .replace(/#{1,6}\s?/g, "")
+      .trim();
 
-  const subject = "Legal AI response";
-  const body = plainText.slice(0, 1800); // mailto has practical length limits
-  const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    const subject = "Legal AI response";
+    const body = plainText.slice(0, 1800); // mailto has practical length limits
+    const mailto = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
-  const link = document.createElement("a");
-  link.href = mailto;
-  link.target = "_blank";           // new tab la mail compose open aagum
-  link.rel = "noopener noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-};
+    const link = document.createElement("a");
+    link.href = mailto;
+    link.target = "_blank";           // new tab la mail compose open aagum
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
 
 
   return (
     <div
-      className={`main-container-ss${sidePanelDoc ? " doc-panel-open" : ""}${isResizing ? " doc-panel-resizing" : ""}`}
-      style={sidePanelDoc ? { "--doc-panel-width": `${panelWidth}px` } : undefined}
+      className={`main-container-ss${sidePanelDoc || crossExamPanel || playbookPanel ? " doc-panel-open" : ""}${isResizing ? " doc-panel-resizing" : ""}`}
+      style={sidePanelDoc || crossExamPanel || playbookPanel ? { "--doc-panel-width": `${panelWidth}px` } : undefined}
     >
       <ToastContainer />
 
@@ -1882,12 +2073,23 @@ const shareMessage = (msg) => {
             <div className="credit-modal-icon">
               <FontAwesomeIcon icon={faTriangleExclamation} />
             </div>
-            <h6 className="credit-modal-title">You don't have credits to proceed</h6>
-            <p className="credit-modal-text">
-              Get <strong>200 credits for ₹99</strong> to continue your trial.
-              <br />
-              <span className="credit-modal-note">First-time users only.</span>
-            </p>
+            {creditModal === "trial" ? (
+              <>
+                <h6 className="credit-modal-title">You don't have credits to proceed</h6>
+                <p className="credit-modal-text">
+                  Get <strong>300 credits to continue your 7 Days </strong> trial.
+                  <br />
+                  <span className="credit-modal-note">First-time users only.</span>
+                </p>
+              </>
+            ) : (
+              <>
+                <h6 className="credit-modal-title">Your plan has ended</h6>
+                <p className="credit-modal-text">
+                  Choose a <strong>3, 6 or 12 month plan</strong> to continue using JuristBot.
+                </p>
+              </>
+            )}
             <div className="credit-modal-actions">
               <button
                 type="button"
@@ -1904,7 +2106,7 @@ const shareMessage = (msg) => {
                   navigate("/subscription");   // ← unga route path maathunga
                 }}
               >
-                Get 200 credits for ₹99
+                {creditModal === "trial" ? "Pay Now" : "View plans"}
               </button>
             </div>
           </div>
@@ -1920,7 +2122,7 @@ const shareMessage = (msg) => {
               <FontAwesomeIcon icon={faTriangleExclamation} />
             </div>
             <div className="paywall-modal-text">
-             <p> Get <strong>200 credits for ₹99</strong> to continue your trial.</p>
+              <p>Pay to continue your session.</p>
             </div>
             <div className="credit-modal-actions">
               <button
@@ -1944,6 +2146,18 @@ const shareMessage = (msg) => {
           </div>
         </div>
       )}
+      {/* ──────────────────────────────────────────────────────────────────── */}
+
+      {/* ── Cross-examination Modal ────────────────────────────────────────── */}
+      <CrossExamModal
+        open={crossExamOpen}
+        onClose={() => setCrossExamOpen(false)}
+        onSubmit={handleCrossExamSubmit}
+        userId={userid}
+        sessionId={scenarioId}
+        documents={crossExamDocs.list}
+        documentIds={crossExamDocs.ids}
+      />
       {/* ──────────────────────────────────────────────────────────────────── */}
 
       {/* ── Edit Modal Overlay ─────────────────────────────────────────────── */}
@@ -2065,6 +2279,38 @@ const shareMessage = (msg) => {
         </div>
       )}
 
+
+      {/* ── Cross-examination Question Editor (side panel) ─────────────────── */}
+      {crossExamPanel && (
+        <CrossExamPanel
+          key={crossExamPanel.setId}
+          userId={crossExamPanel.userId}
+          setId={crossExamPanel.setId}
+          onClose={closeCrossExamPanel}
+          width={panelWidth}
+          isResizing={isResizing}
+          onResizeStart={handleResizeStart}
+          notify={notifyToast}
+        />
+      )}
+
+      {/* ── Playbook Draft (side panel) ─────────────────────────────────────── */}
+      {playbookPanel && (
+        <PlaybookPanel
+          key={playbookPanel.matterId}
+          userId={playbookPanel.userId}
+          matterId={playbookPanel.matterId}
+          mode={playbookPanel.mode}
+          documentType={playbookPanel.documentType}
+          sessionId={scenarioId}
+          refreshKey={playbookPanel.refreshKey}
+          onClose={closePlaybookPanel}
+          width={panelWidth}
+          isResizing={isResizing}
+          onResizeStart={handleResizeStart}
+          notify={notifyToast}
+        />
+      )}
 
       {/* ── Fill Placeholders Modal ──────────────────────────────────────────── */}
       {placeholderModal.open && sidePanelDoc?.placeholders && (
@@ -2197,6 +2443,37 @@ const shareMessage = (msg) => {
                   <p className="kpi-card-desc">Summarizes court judgements with key takeaways.</p>
                 </div>
               </div>
+
+              {/* ── Mobile only: e-Courts / Citations / Marketplace ── */}
+              <div className="kpi-card kpi-card-mobile" onClick={() => navigate("/ecourt")}>
+                <div className="kpi-card-inner">
+                  <div className="kpi-orb-wrap kpi-icon-ecourt">
+                    <FontAwesomeIcon icon={faGavel} />
+                  </div>
+                  <h3 className="kpi-card-title">e-Courts</h3>
+                  <p className="kpi-card-desc">Case status, cause lists and orders from every Indian court.</p>
+                </div>
+              </div>
+
+              <div className="kpi-card kpi-card-mobile" onClick={() => navigate("/citations")}>
+                <div className="kpi-card-inner">
+                  <div className="kpi-orb-wrap kpi-icon-citation">
+                    <FontAwesomeIcon icon={faBookOpen} />
+                  </div>
+                  <h3 className="kpi-card-title">Citations</h3>
+                  <p className="kpi-card-desc">Search judgments and verify citations.</p>
+                </div>
+              </div>
+
+              <div className="kpi-card kpi-card-mobile" onClick={() => navigate("/marketplace")}>
+                <div className="kpi-card-inner">
+                  <div className="kpi-orb-wrap kpi-icon-market">
+                    <FontAwesomeIcon icon={faStore} />
+                  </div>
+                  <h3 className="kpi-card-title">Marketplace</h3>
+                  <p className="kpi-card-desc">Find and connect with legal professionals.</p>
+                </div>
+              </div>
             </div>
 
           </div>
@@ -2223,6 +2500,55 @@ const shareMessage = (msg) => {
                         )}
                         {renderBotMessage(msg, index)}
 
+                        {/* ── Open question editor (cross_exam_set event) ── */}
+                        {(() => {
+                          const cx = msg.message ? getCrossExamInfo(msg) : null;
+                          if (!cx) return null;
+                          const isOpen = crossExamPanel?.setId === cx.setId;
+                          return (
+                            <button
+                              type="button"
+                              className={`cxp-open-btn${isOpen ? " active" : ""}`}
+                              onClick={() => (isOpen ? closeCrossExamPanel() : openCrossExamPanel(cx))}
+                            >
+                              <FontAwesomeIcon icon={faCircleQuestion} />
+                              {isOpen ? "Close question editor" : "Open question editor"}
+                              {typeof cx.questions === "number" && (
+                                <span className="cxp-open-meta">· {cx.questions} questions</span>
+                              )}
+                            </button>
+                          );
+                        })()}
+
+                        {/* ── Open playbook draft (playbook event) ── */}
+                        {(() => {
+                          const pb = msg.message ? getPlaybookInfo(msg) : null;
+                          if (!pb) return null;
+                          const isOpen = playbookPanel?.matterId === pb.matterId;
+                          const todo = (pb.blocking || 0) + (pb.contradictions || 0);
+                          const dl = pb.nextDeadline || pb.next_deadline;
+                          return (
+                            <button
+                              type="button"
+                              className={`cxp-open-btn pbp-open-btn${isOpen ? " active" : ""}`}
+                              onClick={() => (isOpen ? closePlaybookPanel() : openPlaybookPanel(pb))}
+                            >
+                              <FontAwesomeIcon icon={faFileSignature} />
+                              {isOpen ? "Close playbook draft" : "Open playbook draft"}
+                              {pb.ready ? (
+                                <span className="pbp-open-meta">· ready to draft</span>
+                              ) : todo > 0 ? (
+                                <span className="pbp-open-meta">· {todo} to resolve</span>
+                              ) : null}
+                              {dl?.date_text && (
+                                <span className={`pbp-open-meta${dl.days_left <= 5 ? " urgent" : ""}`}>
+                                  · {dl.label?.toLowerCase().startsWith("send") ? "notice by" : "next"} {dl.date_text}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })()}
+
                       </div>
                     </div>
                     {msg.message && (
@@ -2233,13 +2559,13 @@ const shareMessage = (msg) => {
                         >
                           {msg.copied ? "check" : "content_copy"}
                         </span>
-                          <span
-                            className="material-symbols-outlined icon-share1"
-                            onClick={() => shareMessage(msg.message)}
-                            title="Share"
-                          >
-                            share
-                          </span>
+                        <span
+                          className="material-symbols-outlined icon-share1"
+                          onClick={() => shareMessage(msg.message)}
+                          title="Share"
+                        >
+                          share
+                        </span>
                         <span
                           className={`material-symbols-outlined icon-thumb-up ${msg.feedback === "up" ? "active" : ""}`}
                           onClick={() => handleThumbsUp(index)}
@@ -2311,11 +2637,27 @@ const shareMessage = (msg) => {
                   </>
                 ) : msg.sender === "you" ? (
                   <div className="user-message-wrapper">
-                    <div className="user-bubble-group">
-                      <pre>{truncateSignaturesForDisplay(msg.message)}</pre>
-                    </div>
+                    {msg.attachments?.length > 0 && (
+                      <div className="user-attachments">
+                        {msg.attachments.map((att, ai) => (
+                          <div className="user-attachment" key={`${att.name}-${ai}`} title={att.name}>
+                            <img
+                              src={att.isImage && att.url ? att.url : defaultPdfImage}
+                              alt=""
+                              className={att.isImage ? "user-attachment-thumb" : "user-attachment-icon"}
+                            />
+                            <span className="user-attachment-name">{att.name}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {msg.message && (
+                      <div className="user-bubble-group">
+                        <pre>{truncateSignaturesForDisplay(msg.message)}</pre>
+                      </div>
+                    )}
                     <div className="user-bubble-actions">
-                      {typeof msg.message === "string" && (
+                      {typeof msg.message === "string" && msg.message && (
                         <span
                           className="material-symbols-outlined prompt-edit-icon"
                           title="Copy message"
@@ -2324,7 +2666,7 @@ const shareMessage = (msg) => {
                           {msg.copied ? "check" : "content_copy"}
                         </span>
                       )}
-                      {typeof msg.message === "string" && index !== pendingIndex && (
+                      {typeof msg.message === "string" && msg.message && index !== pendingIndex && (
                         <span
                           className="material-symbols-outlined prompt-edit-icon"
                           title="Edit message"
@@ -2347,22 +2689,7 @@ const shareMessage = (msg) => {
       <div className="fixed-bottom-gg">
         <form onSubmit={sendMessage} className="message-form">
           <div className="d-flex align-items-center">
-            {fileInputs.length > 0 && (
-              <div className="file-previews-container d-flex gap-2">
-                {fileInputs.map((file, index) => (
-                  <div key={index} className="file-preview-item">
-
-                    <img
-                      src={file.type.startsWith("image/") ? URL.createObjectURL(file) : defaultPdfImage}
-                      className="image-preview-img"
-                      alt={file.name}
-                      title={file.name}
-                    />
-                    <FontAwesomeIcon icon={faTimes} className="delete-icon" onClick={() => removeFile(index)} />
-                  </div>
-                ))}
-              </div>
-            )}
+            <AttachmentChips docs={attachments} onRemove={removeDoc} />
             {audioBlob && !audioRecording && (
               <div className="audio-preview mt-2">
                 <audio controls controlsList="nodownload" src={URL.createObjectURL(audioBlob)} className="audio-player"></audio>
@@ -2394,12 +2721,30 @@ const shareMessage = (msg) => {
               <label htmlFor="file-input">
                 <img src={require("../Assets/Vectoricon.png")} alt="Upload" className="icon-sent33" />
               </label>
+              {/* ── Quick / Thinking toggle ── */}
+              <ResponseModeToggle
+                value={responseMode}
+                onChange={setResponseMode}
+                disabled={loading}
+              />
             </div>
             <div className="d-flex align-items-center">
+              {/* ── Cross-examination popup trigger (mic pakkathula) ── */}
+              <button
+                type="button"
+                className="cx-trigger"
+                title="Prepare cross-examination"
+                aria-label="Prepare cross-examination"
+                onClick={() => setCrossExamOpen(true)}
+                disabled={loading}
+              >
+                <FontAwesomeIcon icon={faGavel} />
+              </button>
               <div className="d-flex align-items-center">  <FontAwesomeIcon icon={faMicrophone} className={`icon-mic ${audioRecording ? 'recording-active' : ''}`} onClick={handleAudioRecording} /></div>
               <button
                 type="button"
                 className="message-button "
+                title={!loading && hasPending ? "Wait until files finish uploading" : undefined}
                 onClick={loading ? stopStreaming : sendMessage}
                 disabled={!loading && sendDisabled}
               >

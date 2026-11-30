@@ -12,13 +12,13 @@ const legalTools = [
 ];
 
 const company = [
-  { label: "About Us", href: "#about" },
-  { label: "Our Services", href: "#services" },
-  { label: "Pricing", href: "#pricing" },
-  { label: "Contact Us", href: "#contact" },
+  { label: "Blog", href: "/blog" },
+  { label: "DPDP Shield", href: "dpdpshield" },
+  { label: "Legal Courses", href: "/course" },
+  { label: "List Lawyers", href: "/list-lawyers" },
 ];
 
-const legal = [
+const Policies = [
   { label: "Privacy Policy", to: "/Privacy_Policy" },
   { label: "Terms & Conditions", to: "/Terms" },
   { label: "Refund Policy", to: "/Refundpolicy" },
@@ -73,7 +73,7 @@ const Footer = () => (
       <div className="jb-footer-cols">
         <FooterColumn title="Legal Tools" items={legalTools} />
         <FooterColumn title="Company" items={company} />
-        <FooterColumn title="Legal" items={legal} />
+        <FooterColumn title="Policies" items={Policies} />
       </div>
     </div>
 

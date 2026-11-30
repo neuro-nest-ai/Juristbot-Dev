@@ -2,13 +2,15 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ecourtApi } from './ecourtApi';
 import { ecPath, parseCnrText } from './ecourtUtils';
-import { ErrorBox, PageHeader } from './EcourtUi';
+import { ErrorBox, PageHeader, Cost, useBalance } from './EcourtUi';
+import { money } from './ecourtUtils';
 
 const BADGE = { COMPLETED: 'ec-badge-green', PENDING: 'ec-badge-orange', FAILED: 'ec-badge-red', INVALID: 'ec-badge-grey', NOT_REQUESTED: 'ec-badge-grey' };
 const REASON = { CNR_NOT_FOUND: 'CNR not found on eCourts', TEMPORARY_ERROR: 'Court server busy, try later', TIMEOUT: 'Court server timed out' };
 const time = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '—');
 
 export default function BulkRefresh() {
+  const { note } = useBalance();
   const [text, setText] = useState('');
   const [queued, setQueued] = useState(null);
   const [statusRows, setStatusRows] = useState(null);
@@ -20,7 +22,7 @@ export default function BulkRefresh() {
     setBusy(true);
     setError(null);
     try {
-      const r = await ecourtApi.bulkRefresh(preview.valid);
+      const r = note(await ecourtApi.bulkRefresh(preview.valid));
       setQueued({ ...r, cnrs: preview.valid });
       setStatusRows(null);
     } catch (e) {
@@ -34,7 +36,7 @@ export default function BulkRefresh() {
     setBusy(true);
     setError(null);
     try {
-      const r = await ecourtApi.bulkRefreshStatus(queued.cnrs);
+      const r = note(await ecourtApi.bulkRefreshStatus(queued.cnrs));
       setStatusRows(r.results || []);
     } catch (e) {
       setError(e);
@@ -60,7 +62,7 @@ export default function BulkRefresh() {
           {tooMany && <span className="ec-field-error m-0">Maximum 50 per batch</span>}
           <span className="ms-auto" />
           <button type="button" className="btn btn-ec" disabled={!preview.valid.length || tooMany || busy} onClick={queue}>
-            {busy && !queued ? 'Queuing…' : 'Refresh these cases'}
+            {busy && !queued ? 'Queuing…' : 'Refresh these cases'}{preview.valid.length > 0 && <Cost kind="refresh" qty={preview.valid.length} />}
           </button>
         </div>
       </div>
@@ -83,13 +85,13 @@ export default function BulkRefresh() {
       {queued && (
         <div className="ec-card p-0">
           <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 p-3">
-            <span className="small ec-muted">Checking status is free. Check here before refreshing the same case again.</span>
+            <span className="small ec-muted">Checking status is free. A refresh that fails on eCourts is refunded.{queued.charged ? ` Charged ${money(queued.charged.amount)}.` : ''}</span>
             <button type="button" className="btn btn-ec-outline btn-sm" onClick={checkStatus} disabled={busy}>{busy ? 'Checking…' : 'Check status'}</button>
           </div>
           {statusRows && (
             <div className="table-responsive">
               <table className="table ec-table mb-0">
-                <thead><tr><th>CNR</th><th>Status</th><th>Requested</th><th>Completed</th><th>Credits</th><th /></tr></thead>
+                <thead><tr><th>CNR</th><th>Status</th><th>Requested</th><th>Completed</th><th>Refund</th><th /></tr></thead>
                 <tbody>
                   {statusRows.map((r) => (
                     <tr key={r.cnr}>
@@ -97,7 +99,7 @@ export default function BulkRefresh() {
                       <td><span className={`ec-badge ${BADGE[r.status] || 'ec-badge-grey'}`}>{r.status}</span></td>
                       <td>{time(r.requestedAt)}</td>
                       <td>{time(r.completedAt)}</td>
-                      <td>{r.creditsCharged != null ? `${r.creditsCharged}${r.refunded ? ' · refunded' : ''}` : '—'}</td>
+                      <td>{r.status === 'FAILED' || r.status === 'TIMEOUT' ? 'Refunded' : '—'}</td>
                       <td className="small">
                         {r.status === 'COMPLETED' && <Link to={ecPath(`case/${r.cnr}`)} className="ec-link">Open</Link>}
                         {r.status === 'FAILED' && <span className="ec-muted">{REASON[r.failureReason] || r.failureReason}</span>}

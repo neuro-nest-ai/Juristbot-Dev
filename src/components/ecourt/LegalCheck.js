@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ecourtApi } from './ecourtApi';
 import { ecPath, fmtDate, sleep } from './ecourtUtils';
-import { Loader, ErrorBox, Empty, PageHeader, Segmented } from './EcourtUi';
+import { Loader, ErrorBox, Empty, PageHeader, Segmented, Cost, useBalance } from './EcourtUi';
+import { money } from './ecourtUtils';
 
 const PURPOSES = [
   ['vendor_onboarding', 'Vendor onboarding'],
@@ -16,7 +17,7 @@ const BAND_CLASS = { confirmed: 'ec-badge-yellow', probable: 'ec-badge-blue', po
 const RISK_CLASS = { GREEN: 'ec-risk-green', AMBER: 'ec-risk-amber', RED: 'ec-risk-red' };
 const STAGE = { name_variants: 'Matching name variants', court_search: 'Searching courts', fir_search: 'Screening FIRs & tribunals', identity_scoring: 'Scoring identity matches', report: 'Building report' };
 
-const EMPTY_FORM = { type: 'individual', name: '', father_name: '', aliases: '', date_of_birth: '', addresses: '', company_name: '', directors: '', cin: '', purpose: 'vendor_onboarding', client_ref_no: '', ticket_size: '' };
+const EMPTY_FORM = { model: '', type: 'individual', name: '', father_name: '', aliases: '', date_of_birth: '', addresses: '', company_name: '', directors: '', cin: '', purpose: 'vendor_onboarding', client_ref_no: '', ticket_size: '' };
 const splitList = (s) => String(s || '').split(/[\n;]+/).map((x) => x.trim()).filter(Boolean);
 
 function Counts({ title, obj }) {
@@ -125,6 +126,8 @@ function Report({ report, filters, setFilters, onReload, code }) {
 }
 
 export default function LegalCheck() {
+  const { note, prices } = useBalance();
+  const [models, setModels] = useState([]);
   const [view, setView] = useState('new');
   const [form, setForm] = useState(EMPTY_FORM);
   const [consent, setConsent] = useState(false);
@@ -140,6 +143,10 @@ export default function LegalCheck() {
   useEffect(() => () => { alive.current = false; }, []);
 
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+
+  useEffect(() => {
+    ecourtApi.lcModels().then((r) => setModels(Array.isArray(r) ? r : (r && (r.models || r.items)) || [])).catch(() => {});
+  }, []);
 
   const loadReport = useCallback(async (c, f) => {
     try {
@@ -190,9 +197,10 @@ export default function LegalCheck() {
       const r = await ecourtApi.lcSubmit({
         subject_type: form.type,
         subject,
-        config: { purpose: form.purpose, client_ref_no: form.client_ref_no.trim() || undefined, ticket_size: form.ticket_size ? Number(form.ticket_size) : undefined },
+        config: { model: form.model || undefined, purpose: form.purpose, client_ref_no: form.client_ref_no.trim() || undefined, ticket_size: form.ticket_size ? Number(form.ticket_size) : undefined },
         consent: { confirmed: true },
       });
+      note(r);
       setCode(r.code);
       poll(r.code);
     } catch (err) {
@@ -282,6 +290,13 @@ export default function LegalCheck() {
                   <input id="lc-dir" className="form-control" value={form.directors} onChange={set('directors')} placeholder="Separate with ;" /></div>
               </>
             )}
+            {models.length > 1 && (
+              <div className="col-12 col-md-4"><label htmlFor="lc-model" className="ec-label">Model</label>
+                <select id="lc-model" className="form-select" value={form.model} onChange={set('model')}>
+                  <option value="">Default</option>
+                  {models.map((m) => { const id = m.id || m.model || m.name || String(m); return <option key={id} value={id}>{m.label || m.name || id}</option>; })}
+                </select></div>
+            )}
             <div className="col-12 col-md-5"><label htmlFor="lc-purpose" className="ec-label">Purpose</label>
               <select id="lc-purpose" className="form-select" value={form.purpose} onChange={set('purpose')}>
                 {PURPOSES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -299,8 +314,8 @@ export default function LegalCheck() {
             </div>
           </div>
           <div className="d-flex flex-wrap align-items-center gap-3 mt-3">
-            <button type="submit" className="btn btn-ec px-4">Run Legal Check</button>
-            <span className="small ec-muted">Takes about 90 seconds. [YOUR PRICE PER CHECK]</span>
+            <button type="submit" className="btn btn-ec px-4">Run Legal Check <Cost kind="legal_check" /></button>
+            <span className="small ec-muted">Takes about 90 seconds.{prices ? ` ${money(prices.legal_check)} per check, refunded if the check fails. Status and report are free.` : ''}</span>
           </div>
         </form>
       )}
@@ -319,7 +334,7 @@ export default function LegalCheck() {
       )}
 
       {view === 'new' && phase === 'failed' && (
-        <div className="ec-alert ec-alert-error">This check could not be completed. Its charge is refunded automatically. <button type="button" className="btn btn-link ec-link p-0" onClick={() => setPhase('form')}>Start again</button></div>
+        <div className="ec-alert ec-alert-error">This check could not be completed. Its charge has been refunded to your credits / wallet. <button type="button" className="btn btn-link ec-link p-0" onClick={() => setPhase('form')}>Start again</button></div>
       )}
 
       {view === 'new' && phase === 'report' && report && (

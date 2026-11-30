@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ecourtApi } from './ecourtApi';
 import { ecPath, fmtDate, caseTitle, statusBadge, sleep, CNR_RE } from './ecourtUtils';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faArrowsRotate } from '@fortawesome/free-solid-svg-icons';
-import { Loader, ErrorBox, Empty, BackLink } from './EcourtUi';
+import { faArrowsRotate, faBookmark, faCheck } from '@fortawesome/free-solid-svg-icons';
+import { Loader, ErrorBox, Empty, BackLink, Cost, BalancePill, ChargeNote, useBalance } from './EcourtUi';
+import SectionCard, { normalizeSection } from './SectionCard';
 
 const LINKED_SECTIONS = [
   ['taggedMatters', 'Tagged matters'], ['linkCases', 'Linked cases'], ['interlocutoryApplications', 'Interlocutory applications'],
@@ -12,13 +13,84 @@ const LINKED_SECTIONS = [
   ['processes', 'Processes'], ['filedDocuments', 'Filed documents'], ['listingDates', 'Listing dates'],
 ];
 
+/** Sum of several prices, e.g. Refresh + Case Detail. */
+function PriceSum({ kinds }) {
+  const { prices } = useBalance();
+  if (!prices) return null;
+  const total = kinds.reduce((t, k) => t + (Number(prices[k]) || 0), 0);
+  return <span className="ec-cost">{total.toFixed(2)}</span>;
+}
+
 function describe(item) {
   if (item == null) return '';
   if (typeof item !== 'object') return String(item);
   return Object.entries(item).filter(([, v]) => v !== '' && v != null && typeof v !== 'object').map(([k, v]) => `${k}: ${v}`).join(' · ');
 }
 
+/** Sections this case is under (BNS / IPC …), with text and classification — Case Provisions, paid per section. */
+function Provisions({ cnr, cited }) {
+  const { note } = useBalance();
+  const navigate = useNavigate();
+  const [state, setState] = useState({ phase: 'idle' });
+  const load = async () => {
+    setState({ phase: 'loading' });
+    try { setState({ phase: 'ready', resp: note(await ecourtApi.provisions(cnr)) }); } catch (e) { setState({ phase: 'error', error: e }); }
+  };
+  const data = state.resp && state.resp.provisions;
+  const list = Array.isArray(data) ? data : (data && (data.provisions || data.sections || data.items)) || [];
+  return (
+    <div>
+      {cited.length > 0 && (
+        <div className="d-flex flex-wrap gap-2 mb-3">
+          {cited.map((p, i) => { const { act, sec } = normalizeSection(p); return <span key={i} className="ec-tag">{[typeof act.title === 'string' ? act.title : '', typeof sec.number === 'string' || typeof sec.number === 'number' ? `s. ${sec.number}` : ''].filter(Boolean).join(' ') || describe(p)}</span>; })}
+        </div>
+      )}
+      {state.phase === 'idle' && (
+        <div className="ec-card d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <div className="fw-semibold">Section text and classification</div>
+            <div className="small ec-muted">Bare-act text, cognizable / bailable, and old ↔ new code equivalents for every section in this case.</div>
+          </div>
+          <button type="button" className="btn btn-ec" onClick={load}>Show sections <Cost kind="provisions" /><span className="small">per section</span></button>
+        </div>
+      )}
+      {state.phase === 'loading' && <Loader label="Reading the sections…" />}
+      {state.phase === 'error' && <ErrorBox error={state.error} onRetry={load} />}
+      {state.phase === 'ready' && (
+        <>
+          <div className="mb-2"><ChargeNote resp={state.resp} /></div>
+          {list.length === 0 ? <Empty>No sections recorded for this case. Nothing was charged.</Empty>
+            : list.map((p, i) => <SectionCard key={i} item={p} onOpen={(k, n) => navigate(ecPath(`acts?key=${encodeURIComponent(k)}&n=${encodeURIComponent(n)}`))} />)}
+        </>
+      )}
+    </div>
+  );
+}
+
+function SaveToMyCases({ cnr }) {
+  const { note } = useBalance();
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => { ecourtApi.checkMyCase(cnr).then((r) => setSaved(r.saved)).catch(() => setSaved(false)); }, [cnr]);
+  const add = async () => {
+    setBusy(true);
+    setError(null);
+    try { note(await ecourtApi.addMyCase({ cnr })); setSaved(true); } catch (e) { setError(e); } finally { setBusy(false); }
+  };
+  if (saved === null) return null;
+  return (
+    <>
+      {saved
+        ? <Link to={ecPath('my-cases')} className="btn btn-ec-outline"><FontAwesomeIcon icon={faCheck} /> In My Cases</Link>
+        : <button type="button" className="btn btn-ec" onClick={add} disabled={busy}><FontAwesomeIcon icon={faBookmark} /> {busy ? 'Adding…' : 'Add to My Cases'}</button>}
+      {error && <div className="w-100"><ErrorBox error={error} /></div>}
+    </>
+  );
+}
+
 export default function CaseDetail() {
+  const { note } = useBalance();
   const { cnr: rawCnr } = useParams();
   const cnr = String(rawCnr || '').toUpperCase();
   const [resp, setResp] = useState(null);
@@ -34,14 +106,14 @@ export default function CaseDetail() {
   const load = useCallback(async (fresh) => {
     setError(null);
     try {
-      const r = await ecourtApi.caseDetail(cnr, fresh);
+      const r = note(await ecourtApi.caseDetail(cnr, fresh));
       if (alive.current) setResp(r);
     } catch (e) {
       if (alive.current) setError(e);
     } finally {
       if (alive.current) setLoading(false);
     }
-  }, [cnr]);
+  }, [cnr, note]);
 
   useEffect(() => {
     if (!CNR_RE.test(cnr)) { setLoading(false); setError({ message: 'This is not a valid CNR.' }); return; }
@@ -54,7 +126,7 @@ export default function CaseDetail() {
     setRefreshing(true);
     setError(null);
     try {
-      await ecourtApi.refresh(cnr);
+      note(await ecourtApi.refresh(cnr));
       await sleep(8000); // upstream needs 5–10 s
       await load(true);
     } catch (e) {
@@ -90,8 +162,9 @@ export default function CaseDetail() {
   ];
   const tabs = [
     ['hearings', `Hearings (${hearings.length})`], ['business', 'Daily business'],
-    ['orders', `Orders (${orders.length})`], ['linked', 'Linked & other'],
+    ['orders', `Orders (${orders.length})`], ['sections', 'Sections'], ['linked', 'Linked & other'],
   ];
+  const cited = Array.isArray(cd.provisions) ? cd.provisions : [];
 
   return (
     <div>
@@ -109,12 +182,16 @@ export default function CaseDetail() {
               {cd.disposalTypeRaw && <span className="ec-badge ec-badge-orange">{cd.disposalTypeRaw}</span>}
               {cd.contestedStatus && <span className="ec-badge ec-badge-grey">{cd.contestedStatus}</span>}
               {pending && cd.nextHearingDate && <span className="ec-badge ec-badge-yellow">Next: {fmtDate(cd.nextHearingDate)}</span>}
-              <span className="ec-badge ec-badge-grey">{resp.cached ? `Saved ${resp.fetchedAt || ''}` : 'Live just now'}</span>
+              <span className="ec-badge ec-badge-grey">{resp.cached ? `Saved ${resp.fetchedAt || ''} · free` : 'Live just now'}</span>
+              <BalancePill />
             </div>
           </div>
           <div className="d-flex flex-wrap gap-2 align-items-start">
-            <button type="button" className="btn btn-ec-outline" onClick={refresh} disabled={refreshing}>
+            <SaveToMyCases cnr={cnr} />
+            <button type="button" className="btn btn-ec-outline" onClick={refresh} disabled={refreshing}
+              title="Asks eCourts to re-read the court website, then loads the fresh case">
               <FontAwesomeIcon icon={faArrowsRotate} spin={refreshing} /> {refreshing ? 'Refreshing from eCourts…' : 'Refresh live'}
+              {!refreshing && <PriceSum kinds={['refresh', 'case_detail']} />}
             </button>
           </div>
         </div>
@@ -225,6 +302,8 @@ export default function CaseDetail() {
           </div>
         ) : <Empty>No orders uploaded yet.</Empty>
       )}
+
+      {tab === 'sections' && <Provisions cnr={cd.cnr || cnr} cited={cited} />}
 
       {tab === 'linked' && (
         <div className="row g-2">

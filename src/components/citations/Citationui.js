@@ -1,14 +1,23 @@
 import React from 'react';
 
-/** "3 / 50 lookups today" pill. Cached results are free and not counted. */
+export const money = (n) => `₹${(Number(n) || 0).toFixed(2)}`;
+
 export function UsageBadge({ usage }) {
   if (!usage) return null;
-  const low = usage.remaining <= Math.max(1, Math.floor(usage.limit * 0.2));
+  const credits = Number(usage.credits) || 0;
+  const wallet = Number(usage.wallet) || 0;
+  const low = credits < 0.5 && wallet < 0.5;
   return (
-    <span className={`ec-badge ${low ? 'ec-badge-orange' : 'ec-badge-grey'}`} title="Saved judgments and repeat searches are free and not counted.">
-      {usage.used} / {usage.limit} lookups today
+    <span className={`ec-badge ${low ? 'ec-badge-orange' : 'ec-badge-grey'}`}
+      title="1 credit = ₹1. New lookups use credits first, then your wallet. Saved results are free.">
+      {credits.toFixed(2)} credits · {money(wallet)} wallet
     </span>
   );
+}
+
+export function Cost({ prices, kind }) {
+  if (!prices || prices[kind] == null) return null;
+  return <span className="cite-cost">{Number(prices[kind]).toFixed(2)}</span>;
 }
 
 /** Attribution required by Indian Kanoon's API terms. */
@@ -30,7 +39,13 @@ export function fmtDate(v) {
   return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
 }
 
-/** One judgment row in a list (search results, cites, cited by, verify matches). */
+/** Unix seconds → local date & time (IST for Indian users). */
+export function fmtTs(ts) {
+  const d = ts ? new Date(Number(ts) * 1000) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+}
+
 export function JudgmentRow({ to, title, court, date, snippet, citedBy, LinkComponent }) {
   const L = LinkComponent;
   return (

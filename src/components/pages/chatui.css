@@ -18,7 +18,7 @@
 .chat-container {
   height: calc(100% - 108px);
   overflow-y: auto;
-  background-color: transparent;   /* container grid theriya */
+  background-color: transparent;  
   color: var(--app-text);
 }
 .fixed-bottom-gg {
@@ -523,18 +523,30 @@ pre {
   color: rgb(0, 0, 0);
 }
 
+.markdown table,
 .markdown-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-family: monospace;
-  overflow-x: auto !important;
-  overflow-y: hidden;
+  --bs-table-bg: var(--card-bg);
+  --bs-table-color: var(--app-text);
+  --bs-table-border-color: var(--border);
+  --bs-table-striped-bg: var(--surface-1);
+  --bs-table-hover-bg: var(--surface-2);
+  background-color: var(--card-bg);
+  color: var(--app-text);
+  border-color: var(--border);
 }
 
-.markdown-table th,
-.markdown-table td {
-  padding: 8px;
-  font-size: 16px !important;
+.markdown table > :not(caption) > * > *,
+.markdown-table > :not(caption) > * > * {
+  background-color: var(--card-bg) !important;
+  color: var(--app-text) !important;
+  border-color: var(--border) !important;
+  box-shadow: none !important;
+}
+
+.markdown table th,
+.markdown-table th {
+  background-color: var(--surface-2) !important;
+  font-weight: 600;
 }
 
 /* Responsive table scrolling below 768px */
@@ -1675,7 +1687,6 @@ margin-bottom: 0.5px  !important;
 
 .sec-caret {
   flex-shrink: 0;
-  font-size: 11px;
   color: #9aa0a6;
 }
 
@@ -2443,3 +2454,266 @@ margin-bottom: 0.5px  !important;
   color: #f97316;
 }
 
+
+/* ── Composer attachment chips (append to chatui.css) ───────────────────── */
+.att-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0 8px;
+  width: 100%;
+}
+
+.att-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+  padding: 6px 30px 6px 6px;
+  border: 1px solid #e3e3ea;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 12px;
+  line-height: 1.3;
+}
+.att-chip.is-ready { border-color: #bfe3c8; }
+.att-chip.is-failed { border-color: #f1b8b8; background: #fff7f7; }
+
+.att-chip-thumb {
+  position: relative;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f3f3f6;
+}
+.att-chip-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+.att-chip-badge {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  color: #fff;
+  background: rgba(34, 160, 80, 0.75);
+}
+.att-chip.is-failed .att-chip-badge { background: rgba(200, 50, 50, 0.75); }
+
+.att-chip-spinner {
+  position: absolute;
+  inset: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.6);
+  border-top-color: #555;
+  border-radius: 50%;
+  animation: att-spin 0.8s linear infinite;
+}
+@keyframes att-spin { to { transform: rotate(360deg); } }
+
+.att-chip-body { min-width: 0; flex: 1; }
+.att-chip-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.att-chip-status { color: #6b6b7b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.att-chip.is-failed .att-chip-status { color: #b42318; }
+
+.att-chip-bar {
+  margin-top: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: #ececf2;
+  overflow: hidden;
+}
+.att-chip-bar span { display: block; height: 100%; background: #f28b30; transition: width 0.3s ease; }
+
+.att-chip-remove {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #888;
+  cursor: pointer;
+  font-size: 11px;
+}
+.att-chip-remove:hover { background: #f0f0f4; color: #333; }
+
+body.dark .att-chip,
+[data-theme="dark"] .att-chip { background: #1f1f27; border-color: #34343f; color: #e8e8ee; }
+body.dark .att-chip-status,
+[data-theme="dark"] .att-chip-status { color: #a0a0b0; }
+
+/* ── Sent message: files shown above the prompt text ───────────────────── */
+.user-message-wrapper { display: flex; flex-direction: column; align-items: flex-end; }
+
+/* ── Sent message: files shown above the prompt text ───────────────────── */
+.user-attachments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 10px;          /* .user-bubble-group-oda adhe gap */
+  margin-left: 30px;
+  max-width: calc(100% - 30px);
+}
+
+/* Text irundha, bubble-ku file-ku naduvula konjam gap mattum */
+.user-attachments + .user-bubble-group {
+  margin-top: 6px;
+}
+
+/* File mattum (text illa) → bot reply-ku munnaadi gap */
+.user-message-wrapper .user-bubble-actions:empty {
+  margin-bottom: 10px;
+}
+
+.user-attachment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 340px;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--form-border);
+  border-radius: 10px;
+  background-color: var(--bubble-user-bg);
+  color: var(--bubble-user-text);
+  font-size: 14px;
+}
+.user-attachment-thumb { width: 40px; height: 40px; border-radius: 6px; object-fit: cover; flex: 0 0 40px; }
+.user-attachment-icon  { width: 26px; height: 26px; object-fit: contain; flex: 0 0 26px; }
+.user-attachment-name  { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.message-button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+body.dark .user-attachment,
+[data-theme="dark"] .user-attachment { background: #1f1f27; border-color: #34343f; color: #e8e8ee; }
+
+
+/* ══════════════════════════════════════════════════════════════════════
+   e-Courts / Citations / Marketplace KPI cards — mobile-la mattum
+   (chatui.css kadaisila paste pannunga)
+   ══════════════════════════════════════════════════════════════════════ */
+.kpi-card-mobile {
+  display: none;
+}
+
+@media (max-width: 1025px) {
+  .kpi-card-mobile {
+    display: block;
+  }
+}
+
+/* Icon colours (matha kpi-icon-* maadhiri) */
+.kpi-icon-ecourt {
+  background: rgba(255, 196, 43, 0.14);
+  color: #ffc42b;
+}
+
+.kpi-icon-citation {
+  background: rgba(56, 189, 248, 0.14);
+  color: #38bdf8;
+}
+
+.kpi-icon-market {
+  background: rgba(244, 114, 182, 0.14);
+  color: #f472b6;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Quick / Thinking response-mode toggle (composer, left of the gavel)
+   Append to the end of chatui.css
+   ═══════════════════════════════════════════════════════════════════════ */
+.rm-toggle-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 10px;
+}
+
+.rm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--surface-1, rgba(128, 128, 128, 0.10));
+  border: 1px solid var(--form-border, rgba(128, 128, 128, 0.22));
+}
+
+.rm-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--app-icon-secondary, #8a8fa3);
+  font-family: "Figtree", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+
+.rm-option:hover:not(.active):not(:disabled) {
+  color: var(--app-text);
+}
+
+.rm-option.active {
+  background: #fbc744;
+  color: #1a1a1a;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+.rm-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.rm-option:focus-visible {
+  outline: 2px solid #fbc744;
+  outline-offset: 2px;
+}
+
+.rm-icon { font-size: 12px; }
+
+/* Brain icon picks up a pink tint when not selected, like the reference */
+.rm-option:not(.active) .fa-brain { color: #f472b6; }
+
+.rm-hint {
+  font-size: 12.5px;
+  color: var(--app-icon-secondary, #8a8fa3);
+  white-space: nowrap;
+}
+
+/* Hint text goes first when the composer gets narrow */
+@media (max-width: 1200px) {
+  .main-container-ss.doc-panel-open .rm-hint { display: none; }
+}
+
+@media (max-width: 768px) {
+  .rm-hint { display: none; }
+}
+
+/* Small phones: keep the "Quick" / "Thinking" names, just tighten spacing */
+@media (max-width: 480px) {
+  .rm-toggle-wrap { margin-left: 6px; }
+  .rm-option { height: 22px; padding: 0 9px; gap: 5px; font-size: 12px; }
+  .rm-icon { font-size: 11px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rm-option { transition: none; }
+}

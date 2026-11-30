@@ -1,0 +1,159 @@
+/* ── Playbook draft panel (pbp-) ─────────────────────────────────────────── */
+
+/* chat-la "Open playbook draft" button — cxp-open-btn style-ai reuse pannrom,
+   meta text-ku mattum extra */
+.pbp-open-btn { margin-top: 8px; }
+.pbp-open-meta { opacity: .75; margin-left: 4px; font-size: .85em; }
+.pbp-open-meta.urgent { color: #e5484d; opacity: 1; }
+
+.pbp-panel { background: #fff; color: #1f2430; }
+.pbp-panel .doc-side-panel-header { border-bottom: 1px solid #eceef3; }
+.pbp-title { font-family: Georgia, "Times New Roman", serif; font-weight: 700; font-size: 1.15rem; }
+.pbp-body { padding: 14px 18px 28px; font-size: 13.5px; overflow-y: auto; }
+.pbp-body section { margin-top: 18px; }
+
+.pbp-steps { display: flex; gap: 6px; flex-wrap: wrap; }
+.pbp-step { padding: 3px 10px; border-radius: 999px; border: 1px solid #dcdfe8; background: #f4f5f9; color: #4a5068; font-size: 12px; }
+.pbp-step.active { background: #2f3a7a; border-color: #2f3a7a; color: #fff; }
+.pbp-step.done { background: #e8f5ec; border-color: #bfe3cb; color: #1d7a3e; }
+.pbp-meta { color: #7a8095; font-size: 12px; margin-top: 8px; }
+.pbp-meta code { color: inherit; background: none; }
+
+.pbp-h { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #2f3a7a; margin: 0 0 8px; }
+.pbp-card { background: #f6f7fb; border: 1px solid #e3e6ef; border-radius: 10px; padding: 10px 12px; }
+.pbp-deadline { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }
+.pbp-rule { color: #7a8095; font-size: 12px; }
+.pbp-dl-date { white-space: nowrap; text-align: right; }
+
+.pbp-ok-text { color: #1d7a3e; font-weight: 600; }
+.pbp-strong-text { font-weight: 700; }
+.pbp-warn-text { color: #b45309; font-weight: 700; }
+.pbp-danger-text { color: #c9363c; font-weight: 700; }
+.pbp-muted-text, .pbp-muted { color: #7a8095; }
+
+.pbp-conflict { background: #fdecec; border: 1px solid #f3c4c4; border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; }
+.pbp-conflict-title { font-weight: 700; margin-bottom: 6px; }
+.pbp-choice { margin-bottom: 6px; }
+
+.pbp-table { width: 100%; border-collapse: collapse; }
+.pbp-table th { text-align: left; font-size: 11px; text-transform: uppercase; color: #7a8095; font-weight: 600; padding: 4px 6px; border-bottom: 1px solid #e3e6ef; }
+.pbp-table td { vertical-align: top; padding: 8px 6px; border-bottom: 1px solid #eceef3; }
+.pbp-label { width: 28%; }
+.pbp-src { color: #7a8095; font-size: 12px; }
+.pbp-quote { display: block; font-style: italic; color: #8a90a3; font-size: 12px; }
+.pbp-actions { white-space: nowrap; text-align: right; }
+.pbp-row-conflict { background: #fff7f7; }
+
+.pbp-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+.pbp-ok { background: #e3f5e9; color: #1d7a3e; }
+.pbp-info { background: #eaedfb; color: #2f3a7a; }
+.pbp-warn { background: #fdf0dc; color: #9a5b0b; }
+.pbp-danger { background: #fde2e2; color: #b4232a; }
+.pbp-badge.pbp-muted { background: #eef0f4; }
+.pbp-ml { margin-left: 6px; }
+
+.pbp-btn { border: 1px solid #d5d9e3; background: #f7f8fb; color: #1f2430; border-radius: 6px; padding: 3px 9px; font-size: 12px; margin: 0 2px; cursor: pointer; }
+
+.pbp-btn:disabled { opacity: .55; cursor: default; }
+.pbp-icon { padding: 3px 7px; }
+.pbp-primary { background: #2f3a7a; color: #fff; border: 0; border-radius: 7px; padding: 3px 14px; font-weight: 600; cursor: pointer; }
+.pbp-primary:disabled { opacity: .5; cursor: not-allowed; }
+
+.pbp-inline { display: flex; gap: 6px; margin-top: 6px; }
+.pbp-input, .pbp-textarea, .pbp-select { border: 1px solid #d5d9e3; outline: none; border-radius: 7px; padding: 6px 9px; font-size: 13px; background: #fff; color: #1f2430; }
+.pbp-input { flex: 1; min-width: 0; }
+.pbp-textarea { width: 100%; resize: vertical; }
+.pbp-textarea:active, .pbp-textarea:focus { border-color: #2f3a7a; }
+.pbp-row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.pbp-between { justify-content: space-between; }
+.pbp-other { padding-left: 18px; margin: 0; }
+.pbp-other li { margin-bottom: 4px; }
+.pbp-missing { margin-bottom: 10px; }
+
+.pbp-generate { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; padding-top: 14px; border-top: 1px solid #eceef3; }
+
+.pbp-draft-section { border: 1px solid #e3e6ef; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+.pbp-draft-title { font-weight: 700; margin-bottom: 4px; }
+.pbp-draft .markdown { color: #1f2430; }
+
+.pbp-empty { padding: 30px 0; text-align: center; color: #7a8095; }
+.pbp-error { background: #fdecec; color: #b4232a; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }
+
+/* ── Draft ready view ─────────────────────────────────────────────────────── */
+.pbp-drafting { margin: 10px 0; font-size: 14px; }
+.pbp-small { font-size: 12px; margin-top: 4px; }
+.pbp-wrap { flex-wrap: wrap; }
+.pbp-btn.active { background: #2f3a7a; color: #fff; border-color: #2f3a7a; }
+.pbp-draftview { margin-top: 10px; }
+.pbp-dash { width: 100%; border-collapse: collapse; margin-top: 8px; }
+.pbp-dash td { padding: 6px 8px; border-bottom: 1px solid #eceef3; vertical-align: top; }
+.pbp-dash td:first-child { width: 42%; }
+.pbp-clickable { cursor: pointer; }
+.pbp-clickable:hover { background: #f7f8fb; }
+.pbp-caret { color: #7a8095; font-weight: 400; }
+.pbp-dash-details td { background: #fafbfd; font-size: 12px; color: #4a5068; }
+.pbp-dash-details ul { margin: 0; padding-left: 18px; }
+.pbp-note { background: #fff8e6; border: 1px solid #f1d9a0; border-radius: 8px; padding: 8px 12px; margin-top: 12px; }
+.pbp-list { padding-left: 18px; margin: 0; }
+.pbp-list li { margin-bottom: 4px; }
+.pbp-terms { margin-top: 10px; }
+.pbp-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.pbp-chip { border: 1px solid #d5d9e3; background: #fff; border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer; color: #1f2430; }
+.pbp-chip.active { border-color: #2f3a7a; background: #eaedfb; }
+.pbp-term-info { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.pbp-top { margin-top: 0; align-items: flex-start; }
+.pbp-paper { background: #fffdf6; border: 1px solid #ece6d2; border-radius: 10px; padding: 18px 20px; font-family: Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.55; }
+.pbp-paper-title { font-weight: 700; text-align: center; margin-bottom: 12px; }
+.pbp-sec { position: relative; padding: 4px 56px 4px 6px; border-radius: 6px; }
+.pbp-sec:hover { background: #f6f3e8; }
+.pbp-sec.editing { background: #f4f5f9; padding-right: 6px; }
+.pbp-sec p { margin: 0 0 8px; }
+.pbp-sec-heading { font-weight: 700; margin-bottom: 4px; }
+.pbp-sec-edit { position: absolute; top: 4px; right: 4px; opacity: 0; transition: opacity .15s; font-family: inherit; }
+.pbp-sec:hover .pbp-sec-edit, .pbp-sec-edit:focus { opacity: 1; }
+.pbp-ph { color: #c9363c; background: #fde2e2; border-radius: 3px; padding: 0 3px; font-family: system-ui, sans-serif; font-size: 12.5px; }
+.pbp-used { margin-top: 16px; }
+.pbp-used summary { font-weight: 700; cursor: pointer; margin-bottom: 6px; }
+@media (hover: none) { .pbp-sec-edit { opacity: 1; } }
+
+/* ── header: long title → 2 lines + ellipsis (full title on hover) ─────────── */
+.pbp-panel .doc-side-panel-header { display: flex; align-items: center; gap: 10px; }
+.pbp-panel .doc-side-panel-actions { flex-shrink: 0; display: flex; align-items: center; gap: 6px; }
+.pbp-title {
+  flex: 1 1 auto; min-width: 0; margin: 0;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; text-overflow: ellipsis; word-break: break-word;
+  line-height: 1.3; font-size: 1.05rem;
+}
+
+/* ── draft actions / tools ─────────────────────────────────────────────────── */
+.pbp-actions-row { gap: 6px; }
+.pbp-actions-row .pbp-btn { padding: 5px 10px; font-size: 12.5px; margin: 0; }
+.pbp-primary.pbp-sm { padding: 5px 12px; font-size: 12.5px; }
+.pbp-tool { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.pbp-approval { background: #effaf2; border-color: #bfe3cb; }
+.pbp-approval label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; font-weight: 600; color: #3a4055; }
+.pbp-approval .pbp-input { font-weight: 400; }
+.pbp-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pbp-check { display: flex !important; flex-direction: row !important; align-items: center; gap: 6px; font-weight: 400 !important; font-size: 12.5px; color: #3a4055; cursor: pointer; }
+.pbp-approved { background: #e8f5ec; color: #1d7a3e; border-radius: 8px; padding: 6px 10px; margin-top: 8px; font-weight: 600; text-transform: capitalize; }
+.pbp-approved .pbp-muted { text-transform: none; font-weight: 400; }
+@media (max-width: 520px) { .pbp-grid2 { grid-template-columns: 1fr; } }
+.pbp-note.pbp-tool { gap: 4px; }
+.pbp-field { display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; color: #3a4055; }
+.pbp-primary.active { box-shadow: 0 0 0 2px #c9cff0; }
+
+/* ── advocate review status ── */
+.pbp-review { border-radius: 10px; padding: 10px 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 3px; border: 1px solid; }
+.pbp-review-wait { background: #eef1fc; border-color: #c9d0f0; color: #26306a; }   /* Waiting for advocate (blue) */
+.pbp-review-ok   { background: #e8f5ec; border-color: #bfe3cb; color: #17633a; }   /* Approved (green) */
+.pbp-review-bad  { background: #fdecec; border-color: #f3c4c4; color: #8f1f25; }   /* Changes requested / rejected (red) */
+.pbp-review-note { margin-top: 4px; padding: 6px 8px; background: rgba(255,255,255,.6); border-radius: 6px; font-size: 13px; }
+.pbp-link { background: none; border: 0; padding: 0; color: #2f3a7a; text-decoration: underline; font-size: 12px; cursor: pointer; align-self: flex-start; margin-top: 2px; }
+
+/* ── "Sent to a JuristBot advocate" (review requested) ── */
+.pbp-sent { background: #fff8e6; border: 1px solid #f1d9a0; border-radius: 10px; padding: 10px 14px; margin-top: 10px; display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; color: #1f2430; }
+.pbp-sent .pbp-muted { font-size: 12.5px; }
+.pbp-sent-cancel { align-self: flex-start; margin: 8px 0 0 !important; }
+.pbp-ph-flash { animation: pbpFlash 0.7s ease-in-out 3; outline: 2px solid #c9363c; }
+@keyframes pbpFlash { 50% { background: #f9b9b9; } }

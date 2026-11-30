@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ecourtApi } from './ecourtApi';
 import { ecPath, fmtDate, sleep } from './ecourtUtils';
-import { Loader, ErrorBox, Empty, BackLink, Segmented } from './EcourtUi';
+import { Loader, ErrorBox, Empty, BackLink, Segmented, Cost, ChargeNote, BalancePill, useBalance } from './EcourtUi';
 
 const MODES = [
   { value: 'ai', label: 'AI analysis' },
@@ -74,6 +74,7 @@ function AiView({ ai }) {
 }
 
 export default function OrderViewer() {
+  const { note, setBalance } = useBalance();
   const { cnr: rawCnr, file: rawFile } = useParams();
   const cnr = String(rawCnr || '').toUpperCase();
   const file = decodeURIComponent(rawFile || '');
@@ -82,6 +83,7 @@ export default function OrderViewer() {
   const [text, setText] = useState({ state: 'idle' });
   const [signed, setSigned] = useState(true);
   const [pdf, setPdf] = useState({ state: 'idle' });
+  const [pdfGo, setPdfGo] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
 
@@ -92,6 +94,7 @@ export default function OrderViewer() {
       setAi({ state: 'busy', attempt });
       try {
         const r = await ecourtApi.orderAi(cnr, file);
+        note(r.data);
         if (r.status === 200 && r.data.status === 'ready') { if (alive.current) setAi({ state: 'ready', data: r.data }); return; }
         await sleep(((r.data && r.data.retryAfterSeconds) || 20) * 1000);
       } catch (e) {
@@ -103,15 +106,15 @@ export default function OrderViewer() {
   };
 
   useEffect(() => {
-    if (mode !== 'text' || text.state !== 'idle') return;
+    if (mode !== 'text' || text.state !== 'go') return;
     setText({ state: 'loading' });
     ecourtApi.orderMarkdown(cnr, file)
-      .then((r) => alive.current && setText({ state: 'ready', markdown: r.markdown }))
+      .then((r) => alive.current && setText({ state: 'ready', markdown: r.markdown, resp: note(r) }))
       .catch((e) => alive.current && setText({ state: 'error', error: e }));
-  }, [mode, text.state, cnr, file]);
+  }, [mode, text.state, cnr, file, note]);
 
   useEffect(() => {
-    if (mode !== 'pdf') return undefined;
+    if (mode !== 'pdf' || !pdfGo) return undefined;
     let url = null;
     let cancelled = false;
     setPdf({ state: 'loading' });
@@ -120,10 +123,11 @@ export default function OrderViewer() {
         if (cancelled) return;
         url = URL.createObjectURL(blob);
         setPdf({ state: 'ready', url, name });
+        ecourtApi.usage().then(setBalance).catch(() => {});
       })
       .catch((e) => { if (!cancelled) setPdf({ state: 'error', error: e }); });
     return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
-  }, [mode, signed, cnr, file]);
+  }, [mode, signed, cnr, file, pdfGo, setBalance]);
 
   return (
     <div>
@@ -133,7 +137,7 @@ export default function OrderViewer() {
           <div className="ec-mono small ec-muted">{cnr} · {file}</div>
           <h1 className="ec-h1 mb-0">Court order</h1>
         </div>
-        <Segmented value={mode} options={MODES} onChange={setMode} label="Order view" />
+        <div className="d-flex flex-wrap gap-2 align-items-center"><Segmented value={mode} options={MODES} onChange={setMode} label="Order view" /><BalancePill /></div>
       </div>
 
       {mode === 'ai' && (
@@ -144,19 +148,30 @@ export default function OrderViewer() {
                 <div className="fw-semibold">Summarise this order with AI</div>
                 <div className="small ec-muted">Issues, statutes, directions and a plain-language summary. The first time can take up to a minute.</div>
               </div>
-              <button type="button" className="btn btn-ec" onClick={generate}>Generate analysis</button>
+              <button type="button" className="btn btn-ec" onClick={generate}>Generate analysis <Cost kind="order_ai" /></button>
             </div>
           )}
           {ai.state === 'busy' && <Loader label={`Reading the order… (attempt ${ai.attempt} of 4)`} />}
           {ai.state === 'error' && <ErrorBox error={ai.error} onRetry={generate} />}
+          {ai.state === 'ready' && <div className="mb-2"><ChargeNote resp={ai.data} /></div>}
           {ai.state === 'ready' && (ai.data.aiAnalysis ? <AiView ai={ai.data.aiAnalysis} /> : <Empty>No analysis available for this order.</Empty>)}
         </>
       )}
 
       {mode === 'text' && (
         <>
+          {text.state === 'idle' && (
+            <div className="ec-card d-flex flex-wrap justify-content-between align-items-center gap-3">
+              <div>
+                <div className="fw-semibold">Full text of this order</div>
+                <div className="small ec-muted">Converted from the court PDF. Also saves the signed PDF, so the PDF tab is then free.</div>
+              </div>
+              <button type="button" className="btn btn-ec" onClick={() => setText({ state: 'go' })}>Get full text <Cost kind="order_md" /></button>
+            </div>
+          )}
           {text.state === 'loading' && <Loader label="Converting the order to text (can take a few minutes)…" />}
-          {text.state === 'error' && <ErrorBox error={text.error} onRetry={() => setText({ state: 'idle' })} />}
+          {text.state === 'error' && <ErrorBox error={text.error} onRetry={() => setText({ state: 'go' })} />}
+          {text.state === 'ready' && <div className="mb-2"><ChargeNote resp={text.resp} /></div>}
           {text.state === 'ready' && (text.markdown ? <pre className="ec-order-text">{text.markdown}</pre> : <Empty>Text could not be extracted from this order.</Empty>)}
         </>
       )}
@@ -164,6 +179,15 @@ export default function OrderViewer() {
       {mode === 'pdf' && (
         <div className="row g-3">
           <div className="col-12 col-lg-9">
+            {!pdfGo && (
+              <div className="ec-card d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                  <div className="fw-semibold">Court order PDF</div>
+                  <div className="small ec-muted">Free if you already opened the full text or this PDF before.</div>
+                </div>
+                <button type="button" className="btn btn-ec" onClick={() => setPdfGo(true)}>Get PDF <Cost kind="order_pdf" /></button>
+              </div>
+            )}
             {pdf.state === 'loading' && <Loader label="Preparing the PDF…" />}
             {pdf.state === 'error' && <ErrorBox error={pdf.error} />}
             {pdf.state === 'ready' && <iframe title="Order PDF" src={pdf.url} className="ec-pdf" />}

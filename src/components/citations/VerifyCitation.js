@@ -2,12 +2,15 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCircleCheck, faTriangleExclamation } from '@fortawesome/free-solid-svg-icons';
+import { useAuth } from '../AuthContext';
 import { citationsApi } from './Citationsapi';
 import { Loader, ErrorBox } from '../ecourt/EcourtUi';
-import { JudgmentRow } from './Citationui';
+import { JudgmentRow, Cost } from './Citationui';
 
 
-export default function VerifyCitation({ initialText = '', onUsage }) {
+export default function VerifyCitation({ initialText = '', onBalance, prices }) {
+  const { user } = useAuth();
+  const userid = user?.id;
   const [text, setText] = useState(initialText);
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -16,14 +19,14 @@ export default function VerifyCitation({ initialText = '', onUsage }) {
   const verify = async (e) => {
     if (e) e.preventDefault();
     const t = text.trim();
-    if (t.length < 3) { setError({ code: 'INVALID_INPUT', message: 'Type a citation or case name (at least 3 characters).' }); return; }
+    if (t.length < 3) { setError(new Error('Type a citation  (at least 3 characters).')); return; }
     setLoading(true);
     setError(null);
     setResult(null);
     try {
-      const r = await citationsApi.verify(t);
+      const r = await citationsApi.verify(userid, t);
       setResult(r);
-      if (onUsage && r.usage) onUsage(r.usage);
+      if (onBalance && r.balance) onBalance(r.balance);
     } catch (err) {
       setError(err);
     } finally {
@@ -34,17 +37,22 @@ export default function VerifyCitation({ initialText = '', onUsage }) {
   return (
     <div>
       <form className="ec-card mb-3" onSubmit={verify} noValidate>
-        <label htmlFor="cite-verify" className="ec-label">Citation or case name</label>
+        <label htmlFor="cite-verify" className="ec-label">Citatione</label>
         <div className="d-flex flex-wrap gap-2">
           <input id="cite-verify" className="form-control flex-grow-1 cite-q" value={text} maxLength={300}
-            placeholder="e.g. (2017) 10 SCC 1  or  Puttaswamy v Union of India"
+            placeholder="e.g. (2017) 10 SCC 1 "
             onChange={(e) => setText(e.target.value)} />
-          <button type="submit" className="btn btn-ec px-4" disabled={loading}>{loading ? 'Checking…' : 'Verify'}</button>
+          <button type="submit" className="btn btn-ec px-4" disabled={loading}>
+            {loading ? 'Checking…' : 'Verify'} {!loading && <Cost prices={prices} kind="search" />}
+          </button>
         </div>
         <div className="small ec-muted mt-2">Use this before relying on a citation from an AI answer.</div>
       </form>
 
       <ErrorBox error={error} />
+      {error && error.code === 'INSUFFICIENT_BALANCE' && (
+        <p className="small ec-muted">Citations you checked before are still free. <Link to="/Subscription" className="ec-link">Recharge</Link></p>
+      )}
       {loading && <Loader label="Checking Indian Kanoon…" />}
 
       {result && (

@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 function RefundPolicy() {
   return (
     <div className='background-color-terms'>
-    <div className='container-fluid mt-3'>
+    <div className='container-fluid pt-3'>
     <Link to="/">
         <h1><FontAwesomeIcon className='iconback' icon={faArrowLeft} /></h1></Link>
       </div>

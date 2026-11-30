@@ -1,4 +1,4 @@
- .lawyer-heading-top{
+ .lawyerlist-heading-top{
   padding-top: 140px;
   text-align: center;
 }
@@ -11,7 +11,7 @@
     }
 
 @media (max-width: 1440px) {
-  .lawyer-heading-top{
+  .lawyerlist-heading-top{
   padding-top: 130px;
   text-align: center;
 }
@@ -22,7 +22,7 @@
 }
 
 @media (max-width: 1200px) {
-  .lawyer-heading-top{
+  .lawyerlist-heading-top{
   padding-top: 130px;
   text-align: center;
 }
@@ -33,7 +33,7 @@
 }
 
 @media (max-width: 1024px) {
-  .lawyer-heading-top{
+  .lawyerlist-heading-top{
   padding-top: 130px;
   text-align: center;
 }
@@ -47,7 +47,7 @@
 }
 
 @media (max-width: 768px) {
-    .lawyer-heading-top{
+    .lawyerlist-heading-top{
   padding-top: 110px;
   text-align: center;
 }
@@ -58,7 +58,7 @@
 }
 
 @media (max-width: 576px) {
-.lawyer-heading-top{
+.lawyerlist-heading-top{
   padding-top: 100px;
   text-align: center;
 }
@@ -69,7 +69,7 @@
 }
 
 @media (max-width: 480px) {
-.lawyer-heading-top{
+.lawyerlist-heading-top{
   padding-top: 95px;
   text-align: center;
 }

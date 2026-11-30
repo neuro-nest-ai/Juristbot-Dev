@@ -11,7 +11,7 @@ const pyconfig = {
   // export default pyconfig;
 
   //   const pyconfig = {
-  //   apiBaseUrl: "https://semihard-magen-foppish.ngrok-free.dev"
+  //   apiBaseUrl: "http://192.168.0.17:8000"
   // };
  
   export default pyconfig;

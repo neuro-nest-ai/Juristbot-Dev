@@ -1,8 +1,7 @@
-import React, { useState,useRef,useEffect} from "react";
-import logoImage from "../assetes/images/logojuristbot.svg";
+import React, { useState } from "react";
+import Navbar from "../Navbar";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faBars,faPhone,faLeaf ,faLock } from "@fortawesome/free-solid-svg-icons";
-import { Link } from "react-router-dom";
+import { faPhone,faLeaf ,faLock } from "@fortawesome/free-solid-svg-icons";
 import './index.css'
 import shield from './shield.svg';
 import warning from './warning.svg';
@@ -36,96 +35,9 @@ import {
   faFileLines,
   faChevronRight,
   faCrown,
-  faCircle,
-  faXmark
+  faCircle
 } from "@fortawesome/free-solid-svg-icons";
 
-function Navbar() {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const panelRef = useRef(null);
-  const togglerRef = useRef(null);
-
-  useEffect(() => {
-    if (!isMenuOpen) return;
-
-    const handleOutside = (e) => {
-      if (
-        panelRef.current &&
-        !panelRef.current.contains(e.target) &&
-        togglerRef.current &&
-        !togglerRef.current.contains(e.target)
-      ) {
-        setIsMenuOpen(false);
-      }
-    };
-
-    const handleEsc = (e) => {
-      if (e.key === "Escape") setIsMenuOpen(false);
-    };
-
-    document.addEventListener("mousedown", handleOutside);
-    document.addEventListener("keydown", handleEsc);
-    return () => {
-      document.removeEventListener("mousedown", handleOutside);
-      document.removeEventListener("keydown", handleEsc);
-    };
-  }, [isMenuOpen]);
-
-  const closeMenu = () => setIsMenuOpen(false);
-
-  const links = [
-    ["/", "Home"],
-    ["/#pricing", "Pricing"],
-    ["/dpdpshield", "DPDP Shield"],
-    ["/course", "Legal Courses"],
-    ["/list-lawyers", "Listing"],
-    ["/#contact", "Contact us"],
-  ];
-
-  return (
-    <nav className="navbar navbar-expand-xl navbar-dark bg-dark nav-bar-cls">
-      <div className="container-fluid jb-nav-inner">
-        <div className="jb-logo-wrap">
-          <img src={logoImage} alt="logo" className="landinglogo" />
-        </div>
-
-        <button
-          ref={togglerRef}
-          type="button"
-          className="navbar-toggler navbar-toggler_2"
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-          aria-controls="dpdpNav"
-          aria-expanded={isMenuOpen}
-          aria-label="Toggle navigation"
-        >
-          <FontAwesomeIcon icon={isMenuOpen ? faXmark : faBars} />
-        </button>
-
-        <div
-          ref={panelRef}
-          id="dpdpNav"
-          className={`collapse navbar-collapse jb-menu-panel ${isMenuOpen ? "show" : ""}`}
-        >
-          <ul className="navbar-nav jb-nav-list">
-            {links.map(([href, label]) => (
-              <li key={label} className="nav-item nav-cls">
-                <a className="nav-link" href={href} onClick={closeMenu}>
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ul>
-
-          <div className="massnav">
-            <Link to="/login" onClick={closeMenu}>
-              <button type="button" className="juristbotAIbtn">Login</button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    </nav>
-  );
-}
 
 
 const categories = [
