@@ -1,0 +1,767 @@
+/* ============================================================
+   Juristbot design tokens
+   Ink + brand amber. Light is default, dark is selected per user.
+   ============================================================ */
+:root,
+[data-theme="light"] {
+  --font-display: "Bricolage Grotesque", "Manrope", system-ui, sans-serif;
+  --font-ui: "Manrope", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --brand: #ffb81c;          /* logo amber */
+  --brand-strong: #f59e0b;
+  --brand-ink: #1c1405;      /* text on amber */
+  --brand-soft: #fff4d6;
+
+  --ink: #171a2b;            /* sidebar / hero */
+  --ink-2: #22263b;
+  --ink-text: #e9ebf5;
+  --ink-muted: #9aa0bb;
+
+  --canvas: #f3f4f8;
+  --surface: #ffffff;
+  --surface-2: #f7f8fb;
+  --surface-3: #eef0f6;
+  --line: #e5e7ef;
+  --line-strong: #d5d8e4;
+
+  --text: #171a2b;
+  --text-2: #4a5068;
+  --text-3: #7a8099;
+
+  --chart-1: #d97706;        /* amber (validated) */
+  --chart-2: #4f6bd8;        /* indigo (validated) */
+  --grid: #eceef4;
+
+  --good: #15803d;
+  --good-soft: #e3f5e9;
+  --bad: #c2410c;
+
+  --radius-lg: 22px;
+  --radius-md: 16px;
+  --radius-sm: 10px;
+  --shadow-1: 0 1px 2px rgba(23, 26, 43, 0.04), 0 4px 16px -6px rgba(23, 26, 43, 0.08);
+  --shadow-pop: 0 18px 50px -12px rgba(23, 26, 43, 0.28);
+  --focus: 0 0 0 3px rgba(255, 184, 28, 0.55);
+
+  --sidebar-w: 250px;
+  --sidebar-rail: 84px;
+  --topbar-h: 60px;
+}
+
+[data-theme="dark"] {
+  --brand: #ffbf33;
+  --brand-strong: #ffb81c;
+  --brand-soft: rgba(255, 184, 28, 0.12);
+
+  --ink: #0c0e1a;
+  --ink-2: #171a2c;
+
+  --canvas: #0e1020;
+  --surface: #171a2d;
+  --surface-2: #1c2036;
+  --surface-3: #242942;
+  --line: #2a2f4a;
+  --line-strong: #363c5c;
+
+  --text: #eceef7;
+  --text-2: #b4b9d0;
+  --text-3: #8389a6;
+
+  --chart-1: #c98317;
+  --chart-2: #6a82e6;
+  --grid: #262b44;
+
+  --good: #4ade80;
+  --good-soft: rgba(74, 222, 128, 0.12);
+  --bad: #fb923c;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px -10px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 24px 60px -12px rgba(0, 0, 0, 0.7);
+}
+
+/* ---------- base ---------- */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+}
+
+[data-theme] body {
+  font-family: var(--font-ui);
+  background: var(--canvas);
+  color: var(--text);
+  overflow-y: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+[data-theme] body * {
+  font-family: inherit;
+}
+
+[data-theme] h1,
+[data-theme] h2,
+[data-theme] h3,
+[data-theme] h4,
+[data-theme] h5,
+[data-theme] h6 {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus) !important;
+  border-radius: 8px;
+}
+
+::selection {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+/* scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 99px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* ============================================================
+   Shared page styles — lifts every existing screen onto the
+   new look without touching its logic.
+   ============================================================ */
+
+/* page titles used across screens */
+[data-theme] .usertitle,
+[data-theme] .inboxhead,
+[data-theme] .dashstart {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(15px, 2.2vw, 20px);
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin: 0;
+}
+
+/* table shells */
+[data-theme] .common-overall-container {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1);
+}
+
+[data-theme] .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: var(--text);
+  --bs-table-hover-bg: var(--surface-2);
+  color: var(--text);
+  margin-bottom: 0;
+  font-size: 14px;
+}
+
+[data-theme] .table thead,
+[data-theme] .table th {
+  background: var(--surface-2) !important;
+  color: var(--text-3) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid var(--line) !important;
+  padding: 14px 16px !important;
+}
+
+[data-theme] .table td {
+  color: var(--text) !important;
+  background: transparent !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  padding: 13px 16px !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+
+[data-theme] .table tbody tr {
+  transition: background-color 0.15s ease;
+}
+[data-theme] .table tbody tr:hover td {
+  background: var(--surface-2) !important;
+}
+[data-theme] .table tbody tr:last-child td {
+  border-bottom: none !important;
+}
+
+/* inputs */
+[data-theme] .form-control,
+[data-theme] .form-select {
+  background-color: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  min-height: 42px;
+  font-size: 14px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-theme] .form-control::placeholder {
+  color: var(--text-3);
+}
+[data-theme] .form-control:focus,
+[data-theme] .form-select:focus {
+  border-color: var(--brand-strong);
+  box-shadow: var(--focus);
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+/* generic cards */
+[data-theme] .card {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+}
+
+[data-theme] .text-muted {
+  color: var(--text-3) !important;
+}
+[data-theme] .text-dark {
+  color: var(--text) !important;
+}
+
+/* bootstrap buttons nudged toward brand */
+[data-theme] .btn {
+  border-radius: 12px;
+  font-weight: 600;
+}
+[data-theme] .btn-primary,
+[data-theme] .btn-warning {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: var(--brand-ink);
+}
+[data-theme] .btn-primary:hover,
+[data-theme] .btn-warning:hover {
+  background: var(--brand-strong);
+  border-color: var(--brand-strong);
+  color: var(--brand-ink);
+}
+
+/* MUI pagination */
+[data-theme] .MuiPagination-root .MuiPaginationItem-root {
+  color: var(--text-2);
+  font-family: var(--font-ui);
+  font-weight: 600;
+  border-radius: 10px;
+}
+[data-theme] .MuiPagination-root .MuiPaginationItem-root.Mui-selected {
+  background: var(--ink);
+  color: #fff;
+}
+[data-theme="dark"] .MuiPagination-root .MuiPaginationItem-root.Mui-selected {
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+
+/* modals used across pages */
+[data-theme] .custom-modal-content,
+[data-theme] .custom-modal-content-ref,
+[data-theme] .modal-content {
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+}
+[data-theme] .custom-modal-backdrop {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* toasts follow the theme */
+[data-theme="dark"] .Toastify__toast {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+/* ---- dark mode safety net for legacy white blocks ---- */
+[data-theme="dark"] .bg-white {
+  background-color: var(--surface) !important;
+}
+[data-theme="dark"] .Teams,
+[data-theme="dark"] .drafthistory {
+  color: var(--text);
+}
+
+/* ============================================================
+   Table scrolling — one scroll area per table so the sticky
+   header works and the horizontal scrollbar is always reachable.
+   ============================================================ */
+[data-theme] .common-overall-container,
+[data-theme] .common-overall-container-ref {
+  overflow: hidden !important;
+  max-height: none !important;
+  position: relative;
+}
+
+[data-theme] .common-overall-container > .table-responsive,
+[data-theme] .common-overall-container-ref > .table-responsive {
+  overflow: auto;
+  max-height: calc(100vh - 210px);
+  max-height: calc(100dvh - 210px);
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  margin: 0;
+}
+
+[data-theme] .table thead {
+  position: sticky !important;
+  top: 0;
+  z-index: 3;
+  overflow: visible !important;
+  max-width: none !important;
+}
+[data-theme] .table thead th {
+  position: sticky !important;
+  top: 0;
+  z-index: 3;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+[data-theme] .table {
+  margin-bottom: 0 !important;
+}
+[data-theme] .table td {
+  white-space: nowrap;
+}
+
+/* page header rows (title + search / buttons) wrap on small screens */
+[data-theme] .Teams > .d-flex:first-of-type,
+[data-theme] .Teams > .d-flex:nth-of-type(2) {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+[data-theme] .Add-new-btn {
+  background: var(--brand) !important;
+  color: var(--brand-ink) !important;
+  border: 0 !important;
+  border-radius: 12px;
+  padding: 9px 18px;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+[data-theme] .Add-new-btn:hover {
+  background: var(--brand-strong) !important;
+  color: var(--brand-ink) !important;
+}
+
+/* kebab menu (⋮) in dark mode */
+[data-theme="dark"] .kebab-menu-btn {
+  color: var(--text-2);
+}
+[data-theme="dark"] .kebab-menu-btn:hover {
+  background: var(--surface-3);
+}
+[data-theme="dark"] .kebab-dropdown {
+  background: var(--surface-2) !important;
+  border-color: var(--line) !important;
+}
+[data-theme="dark"] .kebab-dropdown-item:hover {
+  background: var(--surface-3) !important;
+}
+
+/* inputs inside modals */
+[data-theme="dark"] .draft-input,
+[data-theme="dark"] .draft-input-ref,
+[data-theme="dark"] input,
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background-color: var(--surface-2);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+[data-theme="dark"] input::placeholder,
+[data-theme="dark"] textarea::placeholder {
+  color: var(--text-3);
+}
+
+@media (max-width: 760px) {
+  [data-theme] .common-overall-container > .table-responsive,
+  [data-theme] .common-overall-container-ref > .table-responsive {
+    max-height: calc(100vh - 250px);
+    max-height: calc(100dvh - 250px);
+    min-height: 260px;
+  }
+  [data-theme] .table th,
+  [data-theme] .table td {
+    padding: 11px 12px !important;
+    font-size: 13.5px !important;
+  }
+  [data-theme] .Teams .search-bar-ul,
+  [data-theme] .Teams .button-group-ul,
+  [data-theme] .Teams .button-group-ul input {
+    width: 100%;
+    max-width: 100%;
+  }
+  [data-theme] .MuiPagination-root .MuiPaginationItem-root {
+    min-width: 30px;
+    height: 30px;
+    margin: 0 1px;
+  }
+}
+
+/* ============================================================
+   Sign up / forgot password / set password — same look as login
+   ============================================================ */
+[data-theme] .login-container {
+  min-height: 100vh;
+  min-height: 100dvh;
+  height: auto;
+  background: transparent !important;
+  padding: 32px 16px;
+}
+[data-theme] .login-box {
+  background: var(--surface) !important;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  box-shadow: var(--shadow-pop) !important;
+  padding: 36px 32px 30px;
+  max-width: 440px;
+  text-align: left;
+}
+[data-theme] .login-box .logos {
+  display: block;
+  width: 200px;
+  margin: 0 0 26px;
+}
+[data-theme] .reglable {
+  font-family: var(--font-ui);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text-2) !important;
+  margin-bottom: 8px;
+}
+[data-theme] .reg-form {
+  height: 50px;
+  padding: 0 46px 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line-strong) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+[data-theme] .reg-form:focus {
+  border-color: var(--brand-strong) !important;
+  box-shadow: var(--focus) !important;
+}
+[data-theme] .custom-inputs::placeholder {
+  color: var(--text-3) !important;
+  font-family: var(--font-ui);
+}
+[data-theme] .reg-form.is-invalid {
+  border-color: var(--bad) !important;
+}
+[data-theme] .eyepassword {
+  color: var(--text-3) !important;
+}
+[data-theme] .password-toggle {
+  right: 14px;
+}
+[data-theme] .login-button {
+  height: 52px;
+  border-radius: 14px;
+  background: var(--brand) !important;
+  color: var(--brand-ink) !important;
+  font-family: var(--font-ui);
+  font-weight: 800;
+  font-size: 15.5px;
+  box-shadow: 0 14px 28px -16px rgba(245, 158, 11, 0.95);
+}
+[data-theme] .login-button:hover {
+  background: var(--brand-strong) !important;
+}
+[data-theme] .forgot-password-link,
+[data-theme] .logintext-link {
+  color: var(--text-2) !important;
+  font-family: var(--font-ui);
+  font-weight: 600;
+}
+[data-theme] .backlogin,
+[data-theme] .backsetpassword {
+  color: var(--chart-1) !important;
+  font-family: var(--font-ui);
+}
+[data-theme] .otp-field {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: 12px;
+}
+[data-theme] .otp-field:focus {
+  border-color: var(--brand-strong) !important;
+  box-shadow: var(--focus);
+}
+@media (max-width: 480px) {
+  [data-theme] .login-box {
+    padding: 28px 20px 24px;
+    border-radius: 20px;
+  }
+}
+
+/* ============================================================
+   Remaining screen fixes found in the full page check
+   ============================================================ */
+
+/* lowercase "add-new-btn" used on Referrals / Documents */
+[data-theme] .add-new-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--brand) !important;
+  color: var(--brand-ink) !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  padding: 9px 16px !important;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+[data-theme] .add-new-btn:hover {
+  background: var(--brand-strong) !important;
+}
+
+/* file drop zone in the draft modal */
+[data-theme] .upload-zone-custom {
+  background: var(--surface-2) !important;
+  border-color: var(--line-strong) !important;
+  color: var(--text-2) !important;
+}
+[data-theme] .upload-zone-custom * {
+  color: inherit;
+}
+
+/* Q&A send icon */
+[data-theme] .send-btn {
+  color: var(--text);
+}
+[data-theme] .send-btn:hover {
+  color: var(--chart-1);
+}
+
+/* summary cards (Documents / My referrals) */
+[data-theme] .myreferrals-summary-card {
+  background: var(--surface) !important;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1) !important;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+[data-theme] .summary-label,
+[data-theme] .summary-separator {
+  color: var(--text-2) !important;
+}
+[data-theme] .summary-value {
+  color: var(--text) !important;
+}
+[data-theme] .search-input-r {
+  background: var(--surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--line-strong) !important;
+  border-radius: 12px !important;
+  min-height: 40px;
+}
+[data-theme] .search-input-r:focus {
+  border-color: var(--brand-strong) !important;
+  box-shadow: var(--focus);
+}
+[data-theme] .search-icon-r {
+  color: var(--text-3) !important;
+}
+@media (max-width: 760px) {
+  [data-theme] .summary-label {
+    width: auto;
+    min-width: 110px;
+  }
+  [data-theme] .myreferrals-summary-card > .d-flex {
+    width: 100%;
+  }
+  [data-theme] .myreferrals-summary-card .search-box-r,
+  [data-theme] .Teams .search-box-r {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+}
+
+/* My referrals table — same look as the other tables */
+[data-theme] .myreferrals-table-wrapper {
+  background: var(--surface) !important;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-1) !important;
+  overflow: auto;
+  max-height: calc(100vh - 260px);
+  max-height: calc(100dvh - 260px);
+}
+[data-theme] .myreferrals-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+[data-theme] .myreferrals-table thead tr {
+  background: var(--surface-2) !important;
+}
+[data-theme] .myreferrals-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--surface-2) !important;
+  color: var(--text-3) !important;
+  font-size: 12.5px !important;
+  font-weight: 700 !important;
+  padding: 14px 16px !important;
+  white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+[data-theme] .myreferrals-table tbody tr {
+  background: transparent !important;
+  border-bottom: 1px solid var(--line) !important;
+}
+[data-theme] .myreferrals-table tbody tr:hover {
+  background: var(--surface-2) !important;
+}
+[data-theme] .myreferrals-table tbody td {
+  color: var(--text) !important;
+  padding: 13px 16px !important;
+  font-size: 14px !important;
+  white-space: nowrap;
+}
+[data-theme] .copy-link-btn {
+  background: var(--surface) !important;
+  border-color: var(--brand-strong) !important;
+  color: var(--chart-1) !important;
+}
+
+/* ============================================================
+   Date range picker (react-date-range) — themed everywhere
+   (Dashboard, Chat history, Subscription export)
+   ============================================================ */
+[data-theme] .rdrCalendarWrapper,
+[data-theme] .rdrDateRangeWrapper {
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-ui);
+}
+[data-theme] .rdrDateDisplayWrapper {
+  background: var(--surface-2);
+}
+[data-theme] .rdrDateDisplayItem {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: none;
+}
+[data-theme] .rdrDateDisplayItem input {
+  color: var(--text);
+  background: transparent;
+}
+[data-theme] .rdrDateDisplayItemActive {
+  border-color: var(--brand-strong);
+}
+[data-theme] .rdrMonthAndYearWrapper {
+  background: var(--surface);
+}
+[data-theme] .rdrMonthAndYearPickers select {
+  color: var(--text);
+  background-color: transparent;
+  font-weight: 700;
+  border-radius: 8px;
+}
+[data-theme] .rdrMonthAndYearPickers select:hover {
+  background-color: var(--surface-3);
+}
+/* the native month / year list */
+[data-theme] .rdrMonthAndYearPickers select option {
+  background: var(--surface-2);
+  color: var(--text);
+}
+[data-theme] .rdrNextPrevButton {
+  background: var(--surface-3);
+  border-radius: 10px;
+}
+[data-theme] .rdrNextPrevButton:hover {
+  background: var(--line-strong);
+}
+[data-theme] .rdrWeekDay {
+  color: var(--text-3);
+  font-weight: 600;
+}
+[data-theme] .rdrDayNumber span {
+  color: var(--text);
+}
+[data-theme] .rdrDayPassive .rdrDayNumber span,
+[data-theme] .rdrDayDisabled .rdrDayNumber span {
+  color: var(--text-3);
+  opacity: 0.45;
+}
+[data-theme] .rdrDayDisabled {
+  background: transparent;
+}
+[data-theme] .rdrDayToday .rdrDayNumber span:after {
+  background: var(--brand-strong);
+}
+[data-theme] .rdrStartEdge ~ .rdrDayNumber span,
+[data-theme] .rdrEndEdge ~ .rdrDayNumber span,
+[data-theme] .rdrInRange ~ .rdrDayNumber span,
+[data-theme] .rdrSelected ~ .rdrDayNumber span {
+  color: var(--brand-ink) !important;
+  font-weight: 700;
+}
+[data-theme="dark"] .rdrNextPrevButton i {
+  border-color: transparent transparent transparent var(--text);
+}
+[data-theme="dark"] .rdrPprevButton i {
+  border-color: transparent var(--text) transparent transparent;
+}
+[data-theme="dark"] .rdrDayHovered .rdrDayStartPreview,
+[data-theme="dark"] .rdrDayHovered .rdrDayEndPreview,
+[data-theme="dark"] .rdrDayStartPreview,
+[data-theme="dark"] .rdrDayInPreview,
+[data-theme="dark"] .rdrDayEndPreview {
+  border-color: var(--brand) !important;
+}
+[data-theme="dark"] .rdrMonthAndYearPickers select {
+  background-image: url("data:image/svg+xml;utf8,<svg width='9' height='6' viewBox='0 0 9 6' xmlns='http://www.w3.org/2000/svg'><path d='M1 1l3.5 3.5L8 1' stroke='%238389A6' stroke-width='1.5' fill='none'/></svg>");
+}

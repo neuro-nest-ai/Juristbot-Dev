@@ -1,0 +1,591 @@
+/* ================= Top bar ================= */
+.jb-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  height: var(--topbar-h);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px;
+  background: var(--canvas);
+  background: color-mix(in srgb, var(--canvas) 82%, transparent);
+  backdrop-filter: saturate(160%) blur(14px);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+}
+
+.jb-topbar-title {
+  min-width: 0;
+}
+.jb-topbar-title .jb-topbar-section {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  margin: 0;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jb-topbar-title p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.jb-topbar-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.jb-topbar .jb-topbar-logo,
+.jb-topbar .jb-menu-btn {
+  display: none;
+}
+
+.jb-icon-btn {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 20px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.jb-icon-btn:hover {
+  background: var(--surface-3);
+}
+.jb-icon-btn:active {
+  transform: scale(0.96);
+}
+
+/* theme switch — a pill with a sliding knob */
+.jb-theme-switch {
+  position: relative;
+  width: 58px;
+  height: 30px;
+  border-radius: 99px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+  flex: none;
+}
+.jb-theme-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-size: 15px;
+  transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), background-color 0.3s ease;
+}
+.jb-theme-knob.is-dark {
+  transform: translateX(28px);
+  background: var(--brand);
+  color: var(--brand-ink);
+}
+[data-theme="dark"] .jb-theme-switch {
+  background: var(--surface-3);
+}
+
+.jb-user-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px 4px 4px;
+  border-radius: 99px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  max-width: 220px;
+}
+.jb-user-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.15;
+}
+.jb-user-meta strong,
+.jb-profile-meta strong {
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: capitalize;
+}
+.jb-user-meta small,
+.jb-profile-meta small {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: capitalize;
+}
+
+.jb-avatar {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--brand-ink);
+  background: var(--brand);
+}
+.jb-avatar-lg {
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
+}
+
+/* ================= Sidebar ================= */
+.jb-sidebar {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  bottom: 12px;
+  width: var(--sidebar-w);
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  background: var(--ink);
+  color: var(--ink-text);
+  border-radius: 20px;
+  padding: 4px 10px 10px;
+  overflow: hidden;
+  box-shadow: 0 30px 60px -30px rgba(23, 26, 43, 0.55);
+  transition: width 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* soft amber glow in the corner — the one decorative touch */
+.jb-sidebar::before {
+  content: "";
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  left: -120px;
+  bottom: -140px;
+  background: radial-gradient(circle, rgba(255, 184, 28, 0.22), transparent 65%);
+  pointer-events: none;
+}
+
+.jb-brand {
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 6px;
+  min-height: 40px;
+  display: flex;
+}
+.jb-brand-badge {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--brand);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.jb-brand-badge img {
+  width: 34px;
+  margin-top: 8px;
+}
+.jb-brand-wordmark {
+  width: 200px;
+  height: auto;
+  min-width: 0;
+  transition: opacity 0.2s ease;
+}
+/* robot icon — shown only when the sidebar is collapsed */
+.jb-brand-icon {
+  display: none;
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+}
+.jb-close-btn {
+  display: none;
+  margin-left: auto;
+  background: var(--ink-2);
+  border-color: transparent;
+  color: var(--ink-text);
+}
+
+.jb-nav {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  margin: 0 -6px;
+  padding: 0 6px;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+.jb-nav-group + .jb-nav-group {
+  margin-top: 14px;
+}
+.jb-nav-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin: 0 0 6px;
+  padding: 0 12px;
+  white-space: nowrap;
+  letter-spacing: 0.01em;
+}
+.jb-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.jb-nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-text) !important;
+  text-decoration: none;
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: background-color 0.15s ease, opacity 0.15s ease, color 0.15s ease;
+}
+.jb-nav-link:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.06);
+}
+.jb-nav-link.is-active {
+  opacity: 1;
+  background: var(--brand);
+  color: var(--brand-ink) !important;
+  box-shadow: 0 8px 20px -10px rgba(255, 184, 28, 0.8);
+}
+.jb-nav-icon {
+  font-size: 19px;
+  flex: none;
+}
+.jb-nav-label {
+  transition: opacity 0.2s ease;
+}
+.jb-nav-empty {
+  font-size: 13px;
+  color: var(--ink-muted);
+  padding: 8px 12px;
+  white-space: normal;
+}
+
+.jb-sidebar-foot {
+  position: relative;
+  padding-top: 12px;
+  margin-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: grid;
+  gap: 8px;
+}
+.jb-profile {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 16px;
+  background: var(--ink-2);
+}
+.jb-profile-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.2;
+}
+.jb-profile-meta small {
+  color: var(--ink-muted);
+}
+.jb-logout {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  border: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink-text);
+  font-size: 17px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.jb-logout:hover {
+  background: #fb923c;
+  color: #1c1405;
+}
+
+/* ---------- Rail (collapsed) — desktop only ---------- */
+@media (min-width: 1025px) {
+  .jb-sidebar.is-rail {
+    width: var(--sidebar-rail);
+  }
+  .jb-sidebar.is-rail .jb-brand {
+    justify-content: center;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .jb-sidebar.is-rail .jb-brand {
+    min-height: 56px;
+    padding-top: 6px;
+  }
+  .jb-sidebar.is-rail .jb-brand-icon {
+    display: block;
+  }
+  .jb-sidebar.is-rail .jb-brand-wordmark,
+  .jb-sidebar.is-rail .jb-nav-label,
+  .jb-sidebar.is-rail .jb-profile-meta {
+    display: none;
+  }
+  .jb-sidebar.is-rail .jb-nav-title {
+    font-size: 0;
+    height: 1px;
+    margin: 10px 12px 10px;
+    background: rgba(255, 255, 255, 0.1);
+    padding: 0;
+  }
+  .jb-sidebar.is-rail .jb-nav-group + .jb-nav-group {
+    margin-top: 0;
+  }
+  .jb-sidebar.is-rail .jb-nav-link {
+    justify-content: center;
+    padding: 12px 0;
+  }
+  .jb-sidebar.is-rail .jb-profile {
+    flex-direction: column;
+    background: transparent;
+    padding: 0;
+  }
+}
+
+/* ---------- Tablet + mobile: off-canvas drawer ---------- */
+@media (max-width: 1024px) {
+  .jb-topbar {
+    padding: 0 20px;
+    gap: 12px;
+    margin-bottom: 4px;
+  }
+  .jb-topbar .jb-menu-btn {
+    display: inline-grid;
+  }
+  .jb-topbar .jb-topbar-logo {
+    display: inline-flex;
+  }
+  .jb-topbar-logo {
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    min-width: 0;
+  }
+  .jb-topbar-mascot {
+    width: 30px;
+    height: auto;
+  }
+  .jb-topbar-wordmark {
+    width: 220px;
+    height: auto;
+  }
+  .jb-topbar-title {
+    display: none;
+  }
+
+  .jb-sidebar {
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(300px, 86vw);
+    border-radius: 0 24px 24px 0;
+    transform: translateX(-105%);
+    padding-top: max(18px, env(safe-area-inset-top));
+    padding-bottom: max(14px, env(safe-area-inset-bottom));
+  }
+  .jb-sidebar.is-open {
+    transform: translateX(0);
+  }
+  .jb-close-btn {
+    display: inline-grid;
+  }
+  .jb-collapse-btn {
+    display: none !important;
+  }
+
+  .jb-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 950;
+    background: rgba(12, 14, 26, 0.5);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .jb-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (min-width: 1025px) {
+  .jb-backdrop {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .jb-topbar {
+    padding: 0 14px;
+    height: 64px;
+  }
+  .jb-user-meta {
+    display: none;
+  }
+  .jb-user-chip {
+    padding: 3px;
+  }
+  .jb-topbar-wordmark {
+    width: 200px;
+  }
+  .jb-theme-switch {
+    width: 58px;
+    height: 34px;
+  }
+  .jb-theme-knob {
+    width: 26px;
+    height: 26px;
+  }
+  .jb-theme-knob.is-dark {
+    transform: translateX(24px);
+  }
+}
+
+@media (max-width: 360px) {
+  .jb-topbar-wordmark {
+    display: none;
+  }
+}
+
+/* ================= Logout confirmation ================= */
+.jb-confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(12, 14, 26, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: jb-fade 0.18s ease-out both;
+}
+.jb-confirm {
+  width: 100%;
+  max-width: 380px;
+  padding: 28px 24px 22px;
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-pop);
+  text-align: center;
+  animation: jb-pop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.jb-confirm-icon {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 16px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  color: #c2410c;
+  background: #ffedd5;
+}
+[data-theme="dark"] .jb-confirm-icon {
+  color: #fb923c;
+  background: rgba(251, 146, 60, 0.14);
+}
+.jb-confirm-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  margin: 0;
+  color: var(--text);
+}
+.jb-confirm-text {
+  margin: 8px 0 22px;
+  font-size: 14px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.jb-confirm-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.jb-confirm-btn {
+  height: 46px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.jb-confirm-btn--ghost {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--line-strong);
+}
+.jb-confirm-btn--ghost:hover {
+  background: var(--surface-3);
+}
+.jb-confirm-btn--danger {
+  background: #ea580c;
+  color: #fff;
+}
+.jb-confirm-btn--danger:hover {
+  background: #c2410c;
+}
+@keyframes jb-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes jb-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}

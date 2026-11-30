@@ -1,0 +1,114 @@
+
+.myreferrals-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: #222;
+  margin-bottom: 16px;
+}
+
+/* Summary Card */
+.myreferrals-summary-card {
+  background-color: #ffffff;
+  border-radius: 10px;
+  padding: 18px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.myreferrals-summary-info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.myreferrals-summary-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.summary-label {
+  font-size: 14px;
+  color: #444;
+  width: 160px;
+}
+
+.summary-separator {
+  font-size: 14px;
+  color: #444;
+}
+
+.summary-value {
+  font-size: 14px;
+  font-weight: 600;
+  color: #222;
+}
+
+.copy-link-btn {
+  background-color: #ffffff;
+  border: 1px solid #FFC32A;
+  border-radius: 8px;
+  width: 38px;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.copy-link-btn:hover {
+  background-color: #f0f0f0;
+}
+
+.myreferrals-table-wrapper {
+  background-color: #ffffff;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+}
+
+.myreferrals-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.myreferrals-table thead tr {
+  background-color: #F5C518;
+}
+
+.myreferrals-table thead th {
+  padding: 14px 20px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  color: #222;
+}
+
+.myreferrals-table tbody tr {
+  border-bottom: 1px solid #f0f0f0;
+  transition: background-color 0.15s;
+}
+
+.myreferrals-table tbody tr:hover {
+  background-color: #fafafa;
+}
+
+.myreferrals-table tbody td {
+  padding: 14px 20px;
+  font-size: 14px;
+  color: #444;
+}
+
+.myreferrals-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.no-data {
+  text-align: center;
+  color: #999;
+  padding: 30px !important;
+}

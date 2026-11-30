@@ -1,0 +1,687 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   adminChat.css
+   Scoped to .admin-chat so nothing here can leak into the rest of the admin
+   layout. Covers GFM footnotes and the law-section accordion; the diagram /
+   kanban / checklist cards bring their own styles via blocks.css.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.admin-chat {
+  word-break: break-word;
+  overflow-wrap: break-word;
+  min-width: 0;
+}
+
+.admin-chat p { margin: 4px 0; }
+.admin-chat ul,
+.admin-chat ol { padding-left: 18px; margin: 4px 0; }
+.admin-chat li { margin-bottom: 2px; }
+.admin-chat strong { font-weight: 600; }
+
+/* ── Footnotes (remark-gfm) ───────────────────────────────────────────── */
+.admin-chat sup a[data-footnote-ref] {
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 10px;
+  padding: 0 1px;
+  color: #036edf;
+  cursor: pointer;
+}
+
+.admin-chat sup a[data-footnote-ref]:hover { text-decoration: underline; }
+
+.admin-chat sup + sup a[data-footnote-ref]::before {
+  content: ",";
+  margin-right: 2px;
+  color: #8a8fa3;
+}
+
+.admin-chat .footnotes {
+  margin-top: 18px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  line-height: 1.6;
+  color: #6b7280;
+}
+
+/* remark-gfm emits <h2 class="sr-only">Footnotes</h2>; Bootstrap 5 dropped
+   .sr-only, so the heading renders unstyled and clipped. Force it visible. */
+.admin-chat .footnotes h2 {
+  position: static !important;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 0 6px !important;
+  padding: 0 !important;
+  clip: auto !important;
+  clip-path: none !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  font-size: 12px !important;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #1a1a2e;
+}
+
+.admin-chat .footnotes ol { padding-left: 1.2rem; margin: 0; }
+.admin-chat .footnotes li { margin-bottom: 5px; }
+.admin-chat .footnotes li p { display: inline; margin: 0 !important; }
+
+.admin-chat a[data-footnote-backref] {
+  text-decoration: none;
+  margin-left: 5px;
+  font-size: 12px;
+  color: #036edf;
+}
+
+.admin-chat .fn-flash {
+  background: rgba(251, 199, 68, 0.3);
+  border-radius: 4px;
+  transition: background 0.4s ease;
+}
+
+/* ── Law-section accordion ────────────────────────────────────────────── */
+.admin-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.admin-sec-item {
+  background: #fff;
+  border: 1px solid #e3e3e8;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.admin-sec-item.open { background: #f8f8fd; }
+
+.admin-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 9px 10px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.admin-sec-badge {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: #fdecec;
+  color: #c0392b;
+  border: 1px solid #f5cdcd;
+  text-transform: uppercase;
+}
+
+.admin-sec-num {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1a1a2e;
+}
+
+.admin-sec-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #1a1a2e;
+}
+
+.admin-sec-caret {
+  flex-shrink: 0;
+  font-size: 10px;
+  color: #9aa0a6;
+}
+
+.admin-sec-body {
+  padding: 4px 14px 14px;
+  border-top: 1px solid #ededf2;
+}
+
+.admin-sec-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #7a7f9a;
+  margin: 10px 0 4px;
+}
+
+.admin-sec-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #333;
+}
+
+.admin-sec-chip {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 12px;
+  border-radius: 20px;
+  background: rgba(0, 0, 0, 0.05);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  color: #333;
+}
+
+/* ── Inline drafted document ──────────────────────────────────────────── */
+.admin-doc {
+  border: 1px solid #e0d3ae;
+  background: #fffdf5;
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 10px 0;
+}
+
+.admin-doc-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  color: #9a7b28;
+  margin-bottom: 6px;
+}
+.rb-card {
+  margin: 14px 0;
+  padding: 14px 16px 16px;
+  border: 1px solid rgba(128, 128, 128, 0.18);
+  border-radius: 14px;
+  background: var(--card-bg, #ffffff);
+  color: var(--app-text, #1a1a2e);
+  font-family: "Figtree", sans-serif;
+  text-align: left;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  /* The chat bubble is a flex row; without clipping, a wide diagram stretches
+     the whole message instead of staying inside the card. */
+  overflow: hidden;
+}
+
+.rb-card-label {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--app-icon-secondary, #7a7f9a);
+  margin-bottom: 12px;
+}
+
+.rb-skeleton {
+  font-size: 13.5px;
+  font-style: italic;
+  color: var(--app-icon-secondary, #8a8fa3);
+  padding: 10px 0;
+}
+
+.rb-error {
+  font-size: 13px;
+  color: #c0392b;
+  margin: 0 0 8px;
+}
+
+.rb-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  background: rgba(128, 128, 128, 0.09);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0;
+  overflow-x: auto;
+}
+
+/* ── Diagram ──────────────────────────────────────────────────────────── */
+.rb-diagram-canvas {
+  overflow-x: auto;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: zoom-in;
+}
+
+.rb-diagram-canvas svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.rb-diagram-tools {
+  float: right;
+  display: inline-flex;
+  gap: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.rb-diagram-tools button {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--app-text, #1a1a2e);
+  font-family: "Figtree", sans-serif;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.rb-diagram-tools button:hover {
+  background: rgba(128, 128, 128, 0.14);
+}
+
+/* ── Fullscreen diagram viewer ────────────────────────────────────────── */
+.rb-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  flex-direction: column;
+  background: var(--card-bg, #ffffff);
+}
+
+.rb-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.22);
+  flex-shrink: 0;
+}
+
+.rb-viewer-title {
+  font-family: "Figtree", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: var(--app-icon-secondary, #7a7f9a);
+}
+
+.rb-viewer-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rb-viewer-tools button {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--app-text, #1a1a2e);
+  font-family: "Figtree", sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.rb-viewer-tools button:hover {
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.rb-viewer-close {
+  border-color: transparent !important;
+}
+
+.rb-viewer-zoom {
+  min-width: 48px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--app-icon-secondary, #7a7f9a);
+}
+
+.rb-viewer-stage {
+  flex: 1;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.rb-viewer-stage:active { cursor: grabbing; }
+
+.rb-viewer-canvas {
+  transform-origin: center center;
+  flex-shrink: 0;
+}
+
+.rb-viewer-canvas svg {
+  display: block;
+  width: 100%;
+  max-width: none;
+  height: auto;
+}
+
+.rb-viewer-hint {
+  flex-shrink: 0;
+  padding: 8px;
+  text-align: center;
+  font-family: "Figtree", sans-serif;
+  font-size: 11.5px;
+  color: var(--app-icon-secondary, #8a8fa3);
+  border-top: 1px solid rgba(128, 128, 128, 0.16);
+}
+
+/* ── Kanban ───────────────────────────────────────────────────────────── */
+.rb-kanban-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.rb-kanban-col {
+  border: 1px solid rgba(128, 128, 128, 0.18);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand, #6a5acd) 4%, var(--card-bg, #fff));
+  padding: 10px;
+  min-width: 0;
+}
+
+.rb-kanban-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.16);
+}
+
+.rb-kanban-col-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+
+.rb-kanban-count {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--app-icon-secondary, #7a7f9a);
+  background: rgba(128, 128, 128, 0.14);
+  border-radius: 20px;
+  padding: 1px 8px;
+}
+
+.rb-kanban-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rb-kanban-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 1.45;
+  padding: 9px 11px;
+  border: 1px solid rgba(128, 128, 128, 0.16);
+  border-radius: 9px;
+  background: var(--card-bg, #fff);
+  word-break: break-word;
+}
+
+.rb-kanban-card.is-done {
+  color: var(--app-icon-secondary, #8a8fa3);
+}
+
+.rb-kanban-tick {
+  color: #1f7a4d;
+  font-weight: 700;
+  line-height: 1.45;
+}
+
+/* ── Checklist ────────────────────────────────────────────────────────── */
+.rb-checklist-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.rb-checklist-head .rb-card-label { margin-bottom: 0; }
+
+.rb-checklist-count {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--app-icon-secondary, #7a7f9a);
+  white-space: nowrap;
+}
+
+.rb-progress {
+  height: 5px;
+  border-radius: 4px;
+  background: rgba(128, 128, 128, 0.18);
+  overflow: hidden;
+  margin: 12px 0 14px;
+}
+
+.rb-progress-fill {
+  height: 100%;
+  border-radius: 4px;
+  background: var(--brand, #f7b11b);
+  transition: width 0.25s ease;
+}
+
+.rb-checklist-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rb-checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  transition: background 0.15s ease;
+}
+
+.rb-checklist-item:hover {
+  background: rgba(128, 128, 128, 0.08);
+}
+
+.rb-checkbox {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  flex-shrink: 0;
+  accent-color: var(--brand, #f7b11b);
+  cursor: pointer;
+}
+
+.rb-checklist-label {
+  font-size: 14.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  word-break: break-word;
+}
+
+.rb-checklist-item.is-done .rb-checklist-label {
+  color: var(--app-icon-secondary, #8a8fa3);
+  text-decoration: line-through;
+}
+
+.rb-checkbox:focus-visible {
+  outline: 2px solid var(--brand, #6a5acd);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .rb-card { padding: 12px; }
+  .rb-kanban-board { grid-template-columns: 1fr; }
+}
+
+/* ── Mindmap (markmap) ────────────────────────────────────────────────── */
+.rb-mindmap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.rb-mindmap-head .rb-card-label { margin-bottom: 0; }
+
+.rb-mindmap-tools {
+  display: flex;
+  gap: 6px;
+}
+
+.rb-mindmap-tools button {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid rgba(128, 128, 128, 0.28);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--app-text, #1a1a2e);
+  font-family: "Figtree", sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.rb-mindmap-tools button:hover {
+  background: rgba(128, 128, 128, 0.14);
+}
+
+.rb-mindmap-stage {
+  height: 420px;
+  min-height: 420px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.rb-mindmap-svg {
+  display: block;
+  max-width: 100%;
+  cursor: grab;
+}
+
+.rb-mindmap-svg:active { cursor: grabbing; }
+
+/* markmap draws its labels in foreignObject divs — inherit the app's colour */
+.rb-mindmap .markmap-foreign,
+.rb-mindmap .markmap-foreign div {
+  color: var(--app-text, #1a1a2e);
+  font-family: "Figtree", sans-serif;
+  font-size: 14px;
+}
+
+.rb-mindmap-hint {
+  margin-top: 10px;
+  font-size: 11.5px;
+  color: var(--app-icon-secondary, #8a8fa3);
+}
+
+/* Expanded: the card itself becomes the fullscreen surface */
+.rb-mindmap.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  box-shadow: none;
+}
+
+.rb-mindmap.is-expanded .rb-mindmap-stage {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 600px) {
+  .rb-mindmap-stage { height: 320px; min-height: 320px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rb-progress-fill,
+  .rb-checklist-item,
+  .rb-mindmap-tools button { transition: none; }
+}
+
+/* ── Uploaded-file chips inside the user bubble ───────────────────────── */
+.admin-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-prompt-line {
+  white-space: pre-wrap;
+}
+
+.admin-file-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  color: #fff !important;
+  text-decoration: none;
+  font-size: 12px;
+  transition: background 0.15s ease;
+}
+.admin-file-chip:hover {
+  background: rgba(255, 255, 255, 0.28);
+  text-decoration: none;
+}
+
+.admin-file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-file-view {
+  flex-shrink: 0;
+  font-weight: 600;
+  opacity: 0.9;
+}

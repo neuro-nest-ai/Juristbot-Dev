@@ -1,0 +1,103 @@
+.settings-wrapper {
+  padding: 10px;
+}
+
+.settings-card {
+  width: 100%;
+  background: #fff;
+  border-radius: 12px;
+  padding: 22px 25px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  font-family: "Inter", sans-serif;
+}
+
+.settings-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.settings-header h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.notif-title {
+  margin-top: 18px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #555;
+}
+
+.checkbox-group {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+}
+
+.checkbox-item small {
+  color: #666;
+  font-size: 14px;
+}
+
+/* Toggle Switch */
+.switch {
+  position: relative;
+  display: inline-block;
+  width: 46px;
+  height: 24px;
+}
+
+.switch input {
+  display: none;
+}
+
+.slider {
+  position: absolute;
+  cursor: pointer;
+  background-color: #ccc;
+  border-radius: 34px;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transition: .3s;
+}
+
+.slider:before {
+  position: absolute;
+  content: "";
+  height: 18px;
+  width: 18px;
+  left: 3px;
+  bottom: 3px;
+  background-color: white;
+  border-radius: 50%;
+  transition: .3s;
+}
+
+input:checked + .slider {
+  background-color: #f9b631;
+}
+
+input:checked + .slider:before {
+  transform: translateX(22px);
+}
+
+@media (max-width: 480px) {
+  .settings-wrapper {
+    padding: 15px;
+  }}
+.checkbox-s{
+   width: 20px;
+   height:  20px;
+}

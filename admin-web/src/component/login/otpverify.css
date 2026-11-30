@@ -1,0 +1,249 @@
+@import url("https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900&display=swap");
+
+/* Modal Overlay */
+.otp-modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.6);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 1000;
+  padding: 20px;
+  font-family: "Poppins", sans-serif;
+}
+
+/* Modal Box */
+.otp-modal-box {
+  background-color: #ffffff;
+  border-radius: 12px;
+  padding: 40px 30px;
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+  animation: slideUp 0.3s ease-out;
+}
+
+/* Header */
+.otp-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.otp-title {
+  font-size: 24px;
+  color: #3a3a3a;
+  margin: 0;
+  font-weight: 600;
+}
+
+.otp-close-btn {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #999;
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  transition: color 0.3s ease;
+}
+
+.otp-close-btn:hover {
+  color: #3a3a3a;
+}
+
+/* Subtitle */
+.otp-subtitle {
+  font-size: 14px;
+  color: #666;
+  text-align: center;
+  margin-bottom: 30px;
+  line-height: 1.5;
+}
+
+.otp-subtitle strong {
+  color: #3a3a3a;
+  font-weight: 600;
+}
+
+/* OTP Container */
+.otp-container {
+  margin-bottom: 20px;
+}
+
+.otp-input {
+  width: 100%;
+  padding: 16px;
+  font-size: 32px;
+  font-weight: 600;
+  text-align: center;
+  letter-spacing: 12px;
+  border: 2px solid #e0e0e0;
+  border-radius: 8px;
+  font-family: "Courier New", monospace;
+  box-sizing: border-box;
+  transition: all 0.3s ease;
+}
+
+.otp-input:focus {
+  outline: none;
+  border-color: #ffae00;
+  box-shadow: 0 0 10px rgba(255, 174, 0, 0.3);
+}
+
+.otp-input::placeholder {
+  color: #ddd;
+}
+
+/* Error Message */
+.otp-error-message {
+  background-color: #ffebee;
+  color: #d32f2f;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  margin-bottom: 15px;
+  text-align: center;
+  border-left: 4px solid #d32f2f;
+}
+
+/* Timer Container */
+.otp-timer-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  padding: 12px 0;
+}
+
+.otp-timer-text {
+  font-size: 13px;
+  color: #ff9800;
+  margin: 0;
+  font-weight: 500;
+}
+
+.otp-expired-text {
+  font-size: 13px;
+  color: #d32f2f;
+  margin: 0;
+  font-weight: 500;
+}
+
+.otp-resend-btn {
+  background: none;
+  border: none;
+  color: #ffae00;
+  font-size: 13px;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0;
+  transition: color 0.3s ease;
+  font-family: "Poppins", sans-serif;
+}
+
+.otp-resend-btn:hover:not(:disabled) {
+  color: #ff9800;
+}
+
+.otp-resend-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Button Group */
+.otp-button-group {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+}
+
+.otp-verify-btn {
+  flex: 1;
+  padding: 14px;
+  background-color: #ffae00;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-family: "Poppins", sans-serif;
+}
+
+.otp-verify-btn:hover:not(:disabled) {
+  background-color: #ff9800;
+  box-shadow: 0 4px 12px rgba(255, 174, 0, 0.3);
+}
+
+.otp-verify-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.otp-cancel-btn {
+  flex: 1;
+  padding: 14px;
+  background-color: #f0f0f0;
+  color: #666;
+  border: none;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  font-family: "Poppins", sans-serif;
+}
+
+.otp-cancel-btn:hover {
+  background-color: #e0e0e0;
+}
+
+/* Info Text */
+.otp-info-text {
+  font-size: 12px;
+  color: #999;
+  text-align: center;
+  margin: 0;
+  line-height: 1.4;
+}
+
+/* Animation */
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Responsive */
+@media only screen and (max-width: 480px) {
+  .otp-modal-box {
+    padding: 30px 20px;
+  }
+
+  .otp-title {
+    font-size: 20px;
+  }
+
+  .otp-input {
+    font-size: 24px;
+    letter-spacing: 8px;
+    padding: 12px;
+  }
+
+  .otp-button-group {
+    flex-direction: column;
+  }
+}

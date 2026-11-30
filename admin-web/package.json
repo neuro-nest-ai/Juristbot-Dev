@@ -1,18 +1,53 @@
 {
-  "name": "juristbot-admin-web",
-  "private": true,
+  "name": "juristbot-admin",
   "version": "0.1.0",
-  "type": "module",
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
-  },
+  "private": true,
   "dependencies": {
-    "@vitejs/plugin-react": "^4.3.1",
-    "vite": "^5.4.0",
+    "@emotion/react": "^11.11.4",
+    "@emotion/styled": "^11.11.5",
+    "@fortawesome/free-regular-svg-icons": "^6.5.2",
+    "@fortawesome/free-solid-svg-icons": "^6.5.2",
+    "@fortawesome/react-fontawesome": "^0.2.2",
+    "@iconify/icons-mdi": "^1.2.48",
+    "@iconify/react": "^5.0.1",
+    "@mui/material": "^5.15.20",
+    "axios": "^1.7.2",
+    "bootstrap": "^5.3.3",
+    "date-fns": "^3.6.0",
+    "env-cmd": "^11.0.0",
+    "jwt-decode": "^4.0.0",
+    "mammoth": "^1.8.0",
+    "markmap-lib": "^0.18.12",
+    "markmap-view": "^0.18.12",
+    "mermaid": "^11.16.0",
+    "pdfjs-dist": "^4.10.38",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-countup": "^6.5.3",
+    "react-date-range": "^2.0.1",
+    "react-dom": "^18.3.1",
+    "react-icons": "^5.5.0",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^6.23.1",
+    "react-toastify": "^10.0.5",
+    "react-tooltip": "^5.27.1",
+    "recharts": "^2.13.3",
+    "remark-gfm": "^4.0.1",
+    "socket.io-client": "^4.8.3",
+    "xlsx": "^0.18.5"
   },
-  "devDependencies": {}
+  "scripts": {
+    "dev": "env-cmd -f .env.local vite",
+    "build:dev": "env-cmd -f .env.dev vite build",
+    "build:prod": "env-cmd -f .env.prod vite build",
+    "preview": "vite preview",
+    "lint": "eslint .",
+    "start:dev": "env-cmd -f .env.development  serve -s build -p 3012",
+    "start:prod": "env-cmd -f .env.production serve -s build -p 3012",
+    "gen:dark": "node scripts/gen-dark.cjs"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.11"
+  },
+  "type": "module"
 }

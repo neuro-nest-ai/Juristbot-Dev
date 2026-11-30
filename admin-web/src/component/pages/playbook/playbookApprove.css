@@ -1,0 +1,82 @@
+/* ================================================================
+   Playbooks to approve  (uses playbook.css for the shared pieces)
+   ================================================================ */
+.pa {
+  --pa-approve: #047857;
+  --pa-approve-hover: #065f46;
+}
+[data-theme="dark"] .pa,
+[data-theme="dark"] .pb-modal {
+  --pa-approve: #059669;
+  --pa-approve-hover: #047857;
+}
+
+.pa .pb-head h1 {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.pa-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-size: 13px;
+  font-weight: 800;
+  font-family: var(--font-ui);
+}
+.pa-tip {
+  max-width: 100%;
+}
+
+/* list cells */
+.pa-type {
+  display: block;
+  margin-top: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-3);
+  word-break: break-all;
+}
+.pa-cat {
+  font-size: 12px !important;
+  color: var(--text-3) !important;
+}
+.pa-live {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+.pa-note {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-style: italic;
+  color: var(--text-3);
+  max-width: 40ch;
+}
+.pa-empty {
+  color: var(--text-3);
+}
+.pa-empty svg {
+  color: #16a34a;
+}
+
+/* green approve button (also used inside the modal, which is portalled) */
+.pa-btn--approve {
+  background: var(--pa-approve, #047857);
+  color: #fff;
+  border: 0;
+}
+.pa-btn--approve:hover:not(:disabled) {
+  background: var(--pa-approve-hover, #065f46);
+}
+.pb-modal .pa-btn--approve {
+  --pa-approve: #047857;
+  --pa-approve-hover: #065f46;
+}
