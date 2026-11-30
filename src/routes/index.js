@@ -17,6 +17,7 @@
     const citationsRoute = require('./citationsroute');
     const billingRoutes = require('./billingRoutes');
     const blogRoute = require('./blogRoute');
+    const marketplaceWebhookRoute = require('./marketplaceWebhookRoute');
      const marketplaceRoutes = require('./marketplaceRoutes');
 
     const appRoutesAssigner = (app) => {
@@ -39,6 +40,7 @@
     app.use('/citations', authorization, citationsRoute);
     app.use('/billing', billingRoutes);
     app.use('/blog',blogRoute );
+    app.use('/webhooks/marketplace', marketplaceWebhookRoute);
      app.use('/marketplace', authorization, marketplaceRoutes);
    };
     module.exports = appRoutesAssigner;
