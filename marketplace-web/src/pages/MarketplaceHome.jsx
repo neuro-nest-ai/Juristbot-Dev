@@ -17,7 +17,7 @@ export default function MarketplaceHome() {
         <div className="market-tabs">
           <button className={`market-tab ${tab === 0 ? 'market-tab-active' : ''}`} onClick={() => setTab(0)}>Need a Legal Draft</button>
           <button className={`market-tab ${tab === 1 ? 'market-tab-active' : ''}`} onClick={() => navigate('/marketplace/assignments')}>My Assignments</button>
-          <button className={`market-tab ${tab === 2 ? 'market-tab-active' : ''}`} onClick={() => setTab(2)}>Workspace</button>
+           {user?.role === 'advocate' && <button className={`market-tab ${tab === 2 ? 'market-tab-active' : ''}`} onClick={() => setTab(2)}>Workspace</button>}
         </div>
       </div>
 
