@@ -1,19 +1,14 @@
 const express = require('express');
 const router = express.Router();
-const ecourtController = require('../controllers/ecourtcontroller');
+const ec = require('../controllers/ecourtcontroller');
 
-// ⚠️ Put Jurist Bot's existing auth middleware here so req.user is set, e.g.
-// const { verifyToken } = require('../middleware/auth');
-// router.use(verifyToken);
-
-/* Simple per-user limit: every eCourts call costs credits. 60 requests / minute. */
 const hits = new Map();
-function ecourtRateLimit(req, res, next) {
+function burstLimit(req, res, next) {
   const u = req.user || {};
-  const key = String(u.id || u.userId || u._id || req.ip);
+  const key = String(u.id || u.userId || u._id || (req.query && req.query.user_id) || (req.body && req.body.user_id) || req.ip);
   const now = Date.now();
   const recent = (hits.get(key) || []).filter((t) => now - t < 60000);
-  if (recent.length >= 60) {
+  if (recent.length >= Number(process.env.ECOURT_BURST_PER_MIN || 60)) {
     res.set('Retry-After', '30');
     return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many eCourts requests. Please wait a minute.' } });
   }
@@ -22,50 +17,66 @@ function ecourtRateLimit(req, res, next) {
   if (hits.size > 20000) hits.clear();
   return next();
 }
-router.use(ecourtRateLimit);
 
-/* ---------- Reference ---------- */
-router.get('/search/capabilities', ecourtController.getSearchCapabilities);
-router.get('/enums', ecourtController.getEnums);
+/* ---------- Account (free, not counted) ---------- */
+router.get('/usage', ec.getUsage);
+router.get('/charges', ec.listCharges);
+
+router.use(burstLimit);
+
+/* ---------- Reference (free) ---------- */
+router.get('/search/capabilities', ec.getSearchCapabilities);
+router.get('/enums', ec.getEnums);
 
 /* ---------- Cases & orders ---------- */
-router.get('/search', ecourtController.searchCases);
-router.post('/cases/bulk-refresh', ecourtController.bulkRefresh);
-router.post('/cases/bulk-refresh-status', ecourtController.bulkRefreshStatus);
-router.get('/cases/:cnr', ecourtController.getCaseDetail);
-router.post('/cases/:cnr/refresh', ecourtController.refreshCase);
-router.get('/cases/:cnr/orders/:file/ai', ecourtController.getOrderAi);
-router.get('/cases/:cnr/orders/:file/markdown', ecourtController.getOrderMarkdown);
-router.get('/cases/:cnr/orders/:file/pdf', ecourtController.downloadOrderPdf);
+router.get('/search', ec.searchCases);
+router.post('/cases/bulk-refresh', ec.bulkRefresh);
+router.post('/cases/bulk-refresh-status', ec.bulkRefreshStatus);
+router.get('/cases/:cnr', ec.getCaseDetail);
+router.post('/cases/:cnr/refresh', ec.refreshCase);
+router.get('/cases/:cnr/provisions', ec.getProvisions);
+router.get('/cases/:cnr/orders/:file/ai', ec.getOrderAi);
+router.get('/cases/:cnr/orders/:file/markdown', ec.getOrderMarkdown);
+router.get('/cases/:cnr/orders/:file/pdf', ec.downloadOrderPdf);
 
 /* ---------- Cause list ---------- */
-router.get('/causelist/court-structure/states', ecourtController.getStates);
-router.get('/causelist/court-structure/states/:state/districts', ecourtController.getDistricts);
-router.get('/causelist/court-structure/states/:state/districts/:district/complexes', ecourtController.getComplexes);
-router.get('/causelist/court-structure/states/:state/districts/:district/complexes/:complex/courts', ecourtController.getCourts);
-router.get('/causelist/available-dates', ecourtController.getAvailableDates);
-router.get('/causelist/search', ecourtController.searchCauseList);
-router.post('/causelist/cnr-batch', ecourtController.checkCnrBatch);
+router.get('/causelist/court-structure/states', ec.getStates);
+router.get('/causelist/court-structure/states/:state/districts', ec.getDistricts);
+router.get('/causelist/court-structure/states/:state/districts/:district/complexes', ec.getComplexes);
+router.get('/causelist/court-structure/states/:state/districts/:district/complexes/:complex/courts', ec.getCourts);
+router.get('/causelist/available-dates', ec.getAvailableDates);
+router.get('/causelist/search', ec.searchCauseList);
+router.post('/causelist/cnr-batch', ec.checkCnrBatch);
+
+/* ---------- Electoral (identity check, DPDP consent required) ---------- */
+router.get('/electoral/capabilities', ec.getElectoralCapabilities);
+router.post('/electoral/epic/verify', ec.verifyEpic);
+router.post('/electoral/search', ec.searchElectoral);
 
 /* ---------- LegalCheck ---------- */
-router.get('/legal-check/models', ecourtController.getLegalCheckModels);
-router.get('/legal-check', ecourtController.listLegalChecks);
-router.post('/legal-check', ecourtController.submitLegalCheck);
-router.get('/legal-check/:code', ecourtController.getLegalCheckStatus);
-router.get('/legal-check/:code/report', ecourtController.getLegalCheckReport);
-router.get('/legal-check/:code/log', ecourtController.getLegalCheckLog);
+router.get('/legal-check/models', ec.getLegalCheckModels);
+router.get('/legal-check', ec.listLegalChecks);
+router.post('/legal-check', ec.submitLegalCheck);
+router.get('/legal-check/:code', ec.getLegalCheckStatus);
+router.get('/legal-check/:code/report', ec.getLegalCheckReport);
+router.get('/legal-check/:code/log', ec.getLegalCheckLog);
 
-/* ---------- Electoral (EPIC verify only) ---------- */
-router.get('/electoral/capabilities', ecourtController.getElectoralCapabilities);
-router.post('/electoral/epic/verify', ecourtController.verifyEpic);
+/* ---------- Acts & Sections ---------- */
+router.get('/acts/status', ec.getCorpusStatus);
+router.get('/acts/section', ec.getActSection);
+router.get('/acts/equivalents', ec.getSectionEquivalents);
+router.get('/acts/resolve', ec.resolveAct);
+router.get('/acts/search', ec.searchSections);
+router.post('/acts/sections/batch', ec.getSectionsBatch);
 
-/* ---------- Tracker & WhatsApp alerts ---------- */
-router.get('/tracker/cases', ecourtController.listTrackedCases);
-router.post('/tracker/cases', ecourtController.trackCase);
-router.patch('/tracker/cases/:id', ecourtController.updateTrackedCase);
-router.delete('/tracker/cases/:id', ecourtController.untrackCase);
-router.get('/tracker/alerts', ecourtController.listAlerts);
-router.post('/tracker/alerts/:id/resend', ecourtController.resendAlert);
-router.post('/tracker/sync', ecourtController.syncNow);
+/* ---------- My Cases ---------- */
+router.get('/my-cases', ec.listMyCases);
+router.post('/my-cases', ec.addMyCase);
+router.get('/my-cases/updates', ec.listMyCaseUpdates);
+router.post('/my-cases/seen', ec.markMyCasesSeen);
+router.post('/my-cases/sync', ec.syncMyCases);
+router.get('/my-cases/check/:cnr', ec.checkMyCase);
+router.patch('/my-cases/:id', ec.updateMyCase);
+router.delete('/my-cases/:id', ec.removeMyCase);
 
 module.exports = router;

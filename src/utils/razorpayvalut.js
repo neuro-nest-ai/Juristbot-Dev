@@ -24,11 +24,6 @@ async function getRazorpaySecretKey() {
     return razorpaySecretCache;
   }
 
-async function getRazorpayKeyId() {
-  const secret = await getSecret(process.env.RAZORPAY_KEY);
-  return secret.RAZORPAY_KEY_ID;
-}
-
   async function getAwsSecrets() {
     if (awsSecretCache) return awsSecretCache;
   
@@ -43,4 +38,4 @@ async function getRazorpayKeyId() {
     return awsSecretCache;
   }
 
- module.exports = {getRazorpay, getRazorpayKeyId, getRazorpaySecretKey,getAwsSecrets};
+module.exports = {getRazorpay, getRazorpaySecretKey,getAwsSecrets};

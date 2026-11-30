@@ -14,7 +14,11 @@
     const documents = require('./documents');
     const ecourtRoute = require('./ecourtRoute');
     const ecourtWebhookRoute = require('./ecourtWebhookRoute');
-    const marketplaceRoutes = require('./marketplaceRoutes');
+    const citationsRoute = require('./citationsroute');
+    const billingRoutes = require('./billingRoutes');
+    const blogRoute = require('./blogRoute');
+     const marketplaceRoutes = require('./marketplaceRoutes');
+
     const appRoutesAssigner = (app) => {
 
     app.use('/auth', userRoutes);
@@ -25,14 +29,16 @@
     app.use('/admin', adminRoutes);
     app.use('/admincount', admindashcount);
     app.use('/adminauth', adminauth);
-    app.use('/plan', planRoutes);
+    app.use('/plan',authorization, planRoutes);
     app.use('/payment', Razorpaygateway);
     app.use('/course',authorization, courseRoute);
-    app.use('/commanprofile', authorization, paymentRoutes);
+    app.use('/commonprofile', authorization, paymentRoutes);
     app.use ('/document_ledger', documents);
     app.use('/webhooks/whatsapp',ecourtWebhookRoute);
     app.use('/ecourt', authorization, ecourtRoute);
-    app.use('/marketplace', authorization, marketplaceRoutes);
-
+    app.use('/citations', authorization, citationsRoute);
+    app.use('/billing', billingRoutes);
+    app.use('/blog',blogRoute );
+     app.use('/marketplace', authorization, marketplaceRoutes);
    };
     module.exports = appRoutesAssigner;

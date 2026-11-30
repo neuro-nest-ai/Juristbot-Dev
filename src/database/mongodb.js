@@ -45,10 +45,10 @@ async function connectToMongo(retries = 3, delay = 1000) {
     try {
       await client.connect();
       dbClient = client.db(database);
-      console.log(`Connected to MongoDB: ${database}`);
+      console.log(`✅ Connected to MongoDB: ${database}`);
       return dbClient;
     } catch (err) {
-      console.error(` MongoDB connection attempt ${attempt} failed:`, err);
+      console.error(`❌ MongoDB connection attempt ${attempt} failed:`, err);
       if (attempt < retries) {
         console.log(`⏳ Retrying in ${delay}ms...`);
         await new Promise((resolve) => setTimeout(resolve, delay));

@@ -1,8 +1,13 @@
-
 const { getPool } = require('../../database/db');
 
 async function q(sql, params = []) {
   const [rows] = await getPool().promise().query(sql, params);
+  return rows;
+}
+
+/** Prepared statement (binary protocol): big files go as raw bytes, not doubled as hex text. */
+async function x(sql, params = []) {
+  const [rows] = await getPool().promise().execute(sql, params);
   return rows;
 }
 
@@ -21,6 +26,10 @@ async function tx(fn) {
   }
 }
 
-const parseJson = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
+const parseJson = (v) => {
+  if (v == null) return null;
+  if (typeof v !== 'string') return v;
+  try { return JSON.parse(v); } catch (_) { return null; }
+};
 
-module.exports = { q, tx, parseJson };
+module.exports = { q, x, tx, parseJson };

@@ -1,5 +1,6 @@
-const { q, tx, parseJson } = require('./ecourtDb');
-const { ecourts, P } = require('./ecourtsClient');
+const crypto = require('crypto');
+const { q, x, tx, parseJson } = require('./ecourtDb');
+const { ecourts, PATHS } = require('./ecourtsClient');
 const { normalizeCaseDetail, snapshotOf } = require('./caseNormalize');
 
 const CASE_COLS = [
@@ -50,22 +51,25 @@ async function upsertCase(data) {
   return norm;
 }
 
-/** Case Detail from cache when younger than maxAgeMs, else from eCourts (and cached). */
-async function getCase(cnr, { userId, maxAgeMs = 6 * 3600 * 1000, force = false } = {}) {
-  if (!force) {
-    const rows = await q(
-      `SELECT raw_json, DATE_FORMAT(fetched_at, '%Y-%m-%d %H:%i') AS fetched_at,
-              TIMESTAMPDIFF(SECOND, fetched_at, NOW()) AS age_s
-         FROM ecourt_cases WHERE cnr=?`,
-      [cnr],
-    );
-    if (rows[0] && Number(rows[0].age_s) * 1000 < maxAgeMs) {
-      return { data: parseJson(rows[0].raw_json), cached: true, fetchedAt: rows[0].fetched_at };
-    }
+/** Saved Case Detail (free) when younger than maxAgeMs, else null. */
+async function readCachedCase(cnr, maxAgeMs = Number(process.env.ECOURT_CASE_CACHE_HOURS || 6) * 3600e3) {
+  const rows = await q(
+    `SELECT raw_json, DATE_FORMAT(fetched_at, '%Y-%m-%d %H:%i') AS fetched_at,
+            TIMESTAMPDIFF(SECOND, fetched_at, NOW()) AS age_s
+       FROM ecourt_cases WHERE cnr=?`,
+    [cnr],
+  );
+  if (rows[0] && Number(rows[0].age_s) * 1000 < maxAgeMs) {
+    return { data: parseJson(rows[0].raw_json), cached: true, fetchedAt: rows[0].fetched_at };
   }
-  const r = await ecourts('GET', `${P}/case/${cnr}`, { userId });
-  await upsertCase(r.data);
-  return { data: r.data, cached: false, fetchedAt: null, requestId: r.meta && r.meta.request_id };
+  return null;
+}
+
+/** Case Detail from eCourts (paid — the caller charges), saved for everyone. */
+async function fetchCase(cnr, userId) {
+  const r = await ecourts('GET', PATHS.caseDetail(cnr), { userId });
+  const norm = await upsertCase(r.data);
+  return { data: r.data, norm, cached: false, fetchedAt: null, requestId: r.meta && r.meta.request_id };
 }
 
 /** Dates are formatted in SQL so a DATE never shifts a day through JS timezones. */
@@ -101,4 +105,56 @@ async function readCaseRow(cnr) {
   return rows[0] || null;
 }
 
-module.exports = { upsertCase, getCase, readSnapshot, writeSnapshot, readCaseRow, snapshotOf };
+/* ------------------------------------------------ saved answers (free to reopen) */
+
+const cacheKey = (kind, parts) => crypto.createHash('sha256').update(JSON.stringify([kind, parts])).digest('hex');
+
+/** Saved answer younger than maxAgeHours, else null. */
+async function readCache(kind, parts, maxAgeHours) {
+  const rows = await q(
+    `SELECT data_json, DATE_FORMAT(fetched_at, '%Y-%m-%d %H:%i') AS fetched_at FROM ecourt_cache
+      WHERE cache_key=? AND fetched_at > NOW() - INTERVAL ? HOUR`,
+    [cacheKey(kind, parts), maxAgeHours],
+  );
+  return rows[0] ? { data: parseJson(rows[0].data_json), fetchedAt: rows[0].fetched_at } : null;
+}
+
+/** Never breaks a request: a failed save is only logged. */
+async function writeCache(kind, parts, label, data) {
+  try {
+    await q(
+      `INSERT INTO ecourt_cache (cache_key, kind, label, data_json) VALUES (?,?,?,?)
+       ON DUPLICATE KEY UPDATE data_json=VALUES(data_json), label=VALUES(label), fetched_at=NOW()`,
+      [cacheKey(kind, parts), kind, label ? String(label).slice(0, 255) : null, JSON.stringify(data == null ? null : data)],
+    );
+  } catch (e) {
+    console.warn(`[ecourt] could not save (${kind}): ${e.code || ''} ${String(e.message).slice(0, 160)}`);
+  }
+}
+
+/* ------------------------------------------------------------- order PDFs */
+
+async function readOrderFile(cnr, filename, signed) {
+  const rows = await q('SELECT body FROM ecourt_order_files WHERE cnr=? AND filename=? AND signed=?', [cnr, filename, signed ? 1 : 0]);
+  return rows[0] ? rows[0].body : null;
+}
+
+const ORDER_MAX_BYTES = () => Number(process.env.ECOURT_ORDER_CACHE_MAX_MB || 40) * 1048576;
+
+async function writeOrderFile(cnr, filename, signed, body) {
+  if (!body || !body.length || body.length > ORDER_MAX_BYTES()) return;
+  try {
+    await x(
+      `INSERT INTO ecourt_order_files (cnr, filename, signed, body, size_bytes) VALUES (?,?,?,?,?)
+       ON DUPLICATE KEY UPDATE body=VALUES(body), size_bytes=VALUES(size_bytes), fetched_at=NOW()`,
+      [cnr, filename, signed ? 1 : 0, body, body.length],
+    );
+  } catch (e) {
+    console.warn(`[ecourt] could not save order PDF ${cnr}/${filename}: ${e.code || ''} ${String(e.message).slice(0, 160)}`);
+  }
+}
+
+module.exports = {
+  upsertCase, readCachedCase, fetchCase, readSnapshot, writeSnapshot, readCaseRow, snapshotOf,
+  readCache, writeCache, readOrderFile, writeOrderFile,
+};

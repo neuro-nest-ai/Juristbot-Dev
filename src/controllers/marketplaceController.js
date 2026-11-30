@@ -7,7 +7,7 @@ const { promisify } = require('util');
 const nodemailer = require('nodemailer');
 const PdfPrinter = require('pdfmake');
 const { getPool } = require('../database/db');
-const { getRazorpay, getRazorpayKeyId, getRazorpaySecretKey } = require('../utils/razorpayvalut');
+const { getRazorpay, getRazorpaySecretKey } = require('../utils/razorpayvalut');
 
 const marketplaceMemory = { nextRequirementId: 1, nextBidId: 1, nextPaymentId: 1, nextMessageId: 1, nextRefundId: 1, nextDraftId: 1, nextRevisionRequestId: 1, nextAdminActionId: 1, nextWithdrawalId: 1, requirements: [], notifications: [], bids: [], payments: [], messages: [], refunds: [], drafts: [], revisionRequests: [], adminActions: [], withdrawals: [], lawyerReviews: [] };
 const marketplaceUsesMemory = () => process.env.NODE_ENV === 'Dev' && process.env.MARKETPLACE_MEMORY_MODE === 'true';
@@ -542,9 +542,13 @@ exports.getNotifications = async (req, res) => {
            : null;
           return ({
           ...notification,
-          payment_order_id: marketplaceMemory.payments.find((payment) => payment.requirement_id === notification.requirement_id)?.razorpay_order_id,
-          payment_amount: marketplaceMemory.payments.find((payment) => payment.requirement_id === notification.requirement_id)?.gross_amount,
-          payment_method: 'Razorpay',
+           payment_order_id: marketplaceMemory.payments.find((payment) => payment.requirement_id === notification.requirement_id)?.razorpay_order_id,
+           payment_amount: marketplaceMemory.payments.find((payment) => payment.requirement_id === notification.requirement_id)?.gross_amount,
+           payment_status: marketplaceMemory.payments.find((payment) => payment.requirement_id === notification.requirement_id)?.payment_status,
+           commission_amount: marketplaceMemory.payments.find((payment) => payment.requirement_id === notification.requirement_id)?.commission_amount,
+           advocate_payout_amount: marketplaceMemory.payments.find((payment) => payment.requirement_id === notification.requirement_id)?.advocate_payout_amount,
+           paid_at: marketplaceMemory.payments.find((payment) => payment.requirement_id === notification.requirement_id)?.paid_at,
+           payment_method: 'Razorpay',
           requirement_title: marketplaceMemory.requirements.find((requirement) => requirement.id === notification.requirement_id)?.title,
           metadata: notification.metadata || (revisionRequest ? marketplaceRevisionMetadata(revisionRequest) : notification.metadata),
          can_download_receipt: ['payment_completed', 'payment_released'].includes(notification.type)
@@ -559,8 +563,16 @@ exports.getNotifications = async (req, res) => {
     const [notifications] = await db.promise().query(
        `SELECT id, requirement_id, type, title, message,
                (SELECT razorpay_order_id FROM marketplace_payments p WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS payment_order_id,
-               (SELECT gross_amount FROM marketplace_payments p WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS payment_amount,
-               'Razorpay' AS payment_method,
+                (SELECT gross_amount FROM marketplace_payments p WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS payment_amount,
+                (SELECT payment_status FROM marketplace_payments p WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS payment_status,
+                (SELECT commission_amount FROM marketplace_payments p WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS commission_amount,
+                (SELECT advocate_payout_amount FROM marketplace_payments p WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS advocate_payout_amount,
+                (SELECT paid_at FROM marketplace_payments p WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS paid_at,
+                (SELECT u.username FROM chatsignup u INNER JOIN marketplace_payments p ON p.client_user_id = u.id WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS payer_name,
+                (SELECT u.email FROM chatsignup u INNER JOIN marketplace_payments p ON p.client_user_id = u.id WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS payer_email,
+                (SELECT u.username FROM chatsignup u INNER JOIN marketplace_payments p ON p.advocate_user_id = u.id WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS payee_name,
+                (SELECT u.email FROM chatsignup u INNER JOIN marketplace_payments p ON p.advocate_user_id = u.id WHERE p.requirement_id = marketplace_notifications.requirement_id AND p.client_user_id = marketplace_notifications.recipient_user_id ORDER BY p.id DESC LIMIT 1) AS payee_email,
+                'Razorpay' AS payment_method,
                (SELECT title FROM marketplace_requirements r WHERE r.id = marketplace_notifications.requirement_id) AS requirement_title,
                 CASE WHEN type = 'revision_requested' AND metadata IS NULL THEN JSON_OBJECT(
                  'revision_request_id', (SELECT rr.id FROM marketplace_revision_requests rr WHERE rr.requirement_id = marketplace_notifications.requirement_id ORDER BY rr.id DESC LIMIT 1),
@@ -782,8 +794,8 @@ exports.getPublishedRequirements = async (req, res) => {
     if (req.query.mode === 'working') {
        return res.json(marketplaceMemory.requirements.filter((requirement) => {
         const paymentCompleted = Boolean(requirement.payment_completed);
-          const isAdvocateWork = marketplaceMemory.payments.some((payment) => payment.requirement_id === requirement.id && payment.advocate_user_id === userId && ['paid_held', 'completed', 'partially_refunded'].includes(payment.payment_status)) && paymentCompleted;
-         return isAdvocateWork && !['awaiting_admin_settlement', 'completed', 'cancelled', 'cancelled_refund_pending', 'cancelled_refunded', 'refund_requested'].includes(String(requirement.status || '').toLowerCase());
+          const isAdvocateWork = marketplaceMemory.payments.some((payment) => payment.requirement_id === requirement.id && payment.advocate_user_id === userId && ['paid_held', 'completed'].includes(payment.payment_status)) && paymentCompleted;
+         return isAdvocateWork && !['awaiting_admin_settlement', 'completed', 'cancelled', 'cancelled_refund_pending', 'cancelled_refunded', 'refund_requested'].includes(String(requirement.status || '').toLowerCase()) && paymentCompleted;
        }).map((requirement) => ({ ...requirement, is_work: true, workspace_role: 'advocate', owner_name: requirement.owner_name || (requirement.user_id === -1 ? 'Demo Advocate' : 'Demo Requester') })));
     }
     if (req.query.mode === 'available') {
@@ -807,9 +819,9 @@ exports.getPublishedRequirements = async (req, res) => {
     if (req.query.mode === 'working') {
      const [requirements] = await db.promise().query(
          `SELECT DISTINCT r.id, r.user_id, r.title, r.description, r.required_by, r.delivery_time, r.revision_attempts, r.notes, r.formats, r.files, r.status, r.payment_completed, r.work_started, r.created_at, 1 AS is_work, 'advocate' AS workspace_role
-          FROM marketplace_requirements r INNER JOIN marketplace_payments p ON p.requirement_id = r.id AND p.advocate_user_id = ? AND p.payment_status IN ('paid_held', 'completed', 'partially_refunded')
-              WHERE r.payment_completed = 1
-               AND r.status NOT IN ('awaiting_admin_settlement', 'completed', 'cancelled', 'cancelled_refund_pending', 'cancelled_refunded', 'refund_requested')
+          FROM marketplace_requirements r INNER JOIN marketplace_payments p ON p.requirement_id = r.id AND p.advocate_user_id = ? AND p.payment_status IN ('paid_held', 'completed')
+             WHERE r.payment_completed = 1
+                AND r.status NOT IN ('awaiting_admin_settlement', 'completed', 'cancelled', 'cancelled_refund_pending', 'cancelled_refunded', 'refund_requested')
           ORDER BY r.created_at DESC`,
         [userId]
       );
@@ -976,7 +988,7 @@ exports.createMarketplacePaymentOrder = async (req, res) => {
         [requirementId, bidId, clientUserId, payment.advocate_user_id, grossAmount, commissionAmount, advocatePayoutAmount, order.id]
       );
     }
-     const keyId = marketplaceUsesTestPayment() ? null : await getRazorpayKeyId();
+  const keyId = marketplaceUsesTestPayment() ? null : (await getRazorpay()).key_id;
      return res.status(201).json({ order_id: order.id, amount: order.amount, currency: order.currency, key_id: keyId, commission_amount: commissionAmount, advocate_payout_amount: advocatePayoutAmount });
   } catch (error) {
     console.error('Marketplace payment order error:', error);

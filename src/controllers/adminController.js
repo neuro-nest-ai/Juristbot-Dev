@@ -10,7 +10,6 @@ require('dotenv').config();
 const nodemailer = require("nodemailer");
 const ExcelJS = require('exceljs');
 const crypto = require('crypto');
-const jwt = require('jsonwebtoken');
 const { getIO } = require('../../test');
 const { console } = require('inspector');
 
@@ -47,24 +46,6 @@ exports.getAdmin = (req, res) => {
 
 exports.adminLogin = (req, res) => {
   const { email, pass_word } = req.body;
-
-  if (
-    process.env.DEMO_AUTH_ENABLED === 'true' &&
-    email === process.env.DEMO_ADMIN_LOGIN_EMAIL
-  ) {
-    if (pass_word !== process.env.DEMO_ADMIN_LOGIN_PASSWORD) {
-      return res.status(401).json({ message: 'Invalid credentials' });
-    }
-    return res.status(200).json({
-      message: 'Login successful',
-      id: 0,
-      username: 'Demo Admin',
-      role: 'admin',
-      token: jwt.sign({ id: 0, username: 'Demo Admin', role: 'admin', email }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' }),
-      screens: [],
-      referral_code: null,
-    });
-  }
 
   const query = 'SELECT * FROM Admins WHERE email = ?';
   const values = [email];
@@ -111,7 +92,6 @@ exports.adminLogin = (req, res) => {
         id: user.id,
         username: user.username,
         role: user.role,
-        token: jwt.sign({ id: user.id, username: user.username, role: user.role, email: user.email }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' }),
         screens: parsedScreens,
         referral_code: user.referral_code
       });
@@ -122,65 +102,6 @@ exports.adminLogin = (req, res) => {
     }
 
   });
-};
-
-exports.initiateAdminMarketplacePayout = async (req, res) => {
-  const transactionId = String(req.params.id || '').trim();
-  const recipient = String(req.body?.recipient || '').trim();
-  const amount = Number(req.body?.amount);
-  if (!transactionId || !recipient || !Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({ message: 'Transaction, recipient, and a valid amount are required.' });
-  }
-  if (!recipient.includes('@') && !/^[0-9]{8,20}$/.test(recipient)) {
-    return res.status(400).json({ message: 'Enter a valid UPI ID or account number.' });
-  }
-  if (process.env.NODE_ENV !== 'Dev' && !process.env.RAZORPAY_ROUTE_ACCOUNT_ID) {
-    return res.status(409).json({ message: 'Admin payout processing is not configured.' });
-  }
-  return res.status(201).json({
-    payment_status: 'initiated',
-    payment_reference: `ADM-${Date.now()}`,
-    transaction_id: transactionId,
-    recipient,
-    amount,
-    message: 'Payment initiated successfully.',
-  });
-};
-
-exports.createAdminMarketplacePaymentOrder = async (req, res) => {
-  const transactionId = String(req.params.id || '').trim();
-  const amount = Number(req.body?.amount);
-  if (!transactionId || !Number.isFinite(amount) || amount <= 0) {
-    return res.status(400).json({ message: 'Transaction and a valid amount are required.' });
-  }
-  try {
-    const razorpay = await getRazorpay();
-    const order = await razorpay.orders.create({
-      amount: Math.round(amount * 100),
-      currency: 'INR',
-      receipt: `admin_marketplace_${transactionId}_${Date.now()}`,
-      notes: { transaction_id: transactionId, source: 'admin_marketplace' },
-    });
-    return res.status(201).json({ order_id: order.id, amount: order.amount, currency: order.currency, key_id: await getRazorpayKeyId() });
-  } catch (error) {
-    console.error('Admin Razorpay order error:', error);
-    if (process.env.NODE_ENV === 'Dev' && process.env.ADMIN_RAZORPAY_LOCAL_TEST === 'true') {
-      try {
-        delete require.cache[require.resolve('../utils/razorpayvalut')];
-        const { getRazorpay: getFreshRazorpay, getRazorpayKeyId: getFreshRazorpayKeyId } = require('../utils/razorpayvalut');
-        const freshOrder = await (await getFreshRazorpay()).orders.create({
-          amount: Math.round(amount * 100),
-          currency: 'INR',
-          receipt: `admin_marketplace_${transactionId}_${Date.now()}`,
-          notes: { transaction_id: transactionId, source: 'admin_marketplace' },
-        });
-        return res.status(201).json({ order_id: freshOrder.id, amount: freshOrder.amount, currency: freshOrder.currency, key_id: await getFreshRazorpayKeyId() });
-      } catch (retryError) {
-        console.error('Admin Razorpay retry error:', retryError);
-      }
-    }
-    return res.status(500).json({ message: 'Unable to open Razorpay test checkout.' });
-  }
 };
 
 
@@ -305,7 +226,6 @@ exports.getUsersByStatus = (req, res) => {
 exports.getPaymenttransaction = (req, res) => {
   const query = `
   SELECT 
-    t.id AS id,
     cs.username AS username,
     cs.mobile_no AS mobile_no,
     cs.cals AS cals,
@@ -795,20 +715,19 @@ exports.drafts = (req, res) => {
 };
 
 exports.newdraft = (req, res) => {
-  const { draft_name,draft_type,sub_type_name , domestic_bot_price, domestic_customization_price, international_bot_price, international_customization_price} = req.body;
-  console.log("Received new draft data:",req.body);
+  const { draft_name, draft_type, sub_type_name, domestic_bot_price, domestic_customization_price, international_bot_price, international_customization_price } = req.body;
 
   const sql = `
     INSERT INTO legal_draft_pricing 
-    (draft_name, draft_type, sub_type_name , domestic_bot_price, domestic_customization_price, international_bot_price, international_customization_price) 
+    (draft_name, draft_type, sub_type_name, domestic_bot_price, domestic_customization_price, international_bot_price, international_customization_price) 
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `;
-  db.query(sql, [ draft_name,draft_type,sub_type_name , domestic_bot_price, domestic_customization_price, international_bot_price,international_customization_price], (err, result) => {
+  db.query(sql, [draft_name, draft_type, sub_type_name, domestic_bot_price, domestic_customization_price, international_bot_price, international_customization_price], (err, result) => {
     if (err) {
       console.error("Insert Error:", err);
       return res.status(500).json({ error: true, message: 'Failed to create draft' });
     }
-    res.json({ message: 'Draft created successfully' });
+    res.json({ message: 'Draft created successfully', id: result.insertId, name: draft_name });   // ✅ send id
   });
 };
 

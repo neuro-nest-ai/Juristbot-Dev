@@ -14,24 +14,18 @@ const  { getRazorpay, getRazorpaySecretKey }  = require('../utils/razorpayvalut'
 
 
 const credit = {
-    standard: {
-      monthly: {credits:750},
-      yearly: { credits:7500 },
-    },
-    premium: {
-        monthly: {credits:2500},
-      yearly: { credits:25000},
-    },
-    pro: {
-       monthly: {credits:10000},
-      yearly: { credits:100000 },
-    },
+    standard: {amount:600,credits:300},    
+    premium: {amount:1000,credits:300},     
+    pro: {amount:1500,credits:300}, 
   };
-  
 
-const initialactivecredit = {
-  setup: { credits:750}
-}
+const wallet_credit_balance = {
+    pack_599: {credits:749},    
+    pack_999: {credits:1499},     
+    pack_1999: {credits:2999}, 
+  };
+   
+  
 
 function addIntervalToEpoch(epochSeconds, interval) {
   let date = new Date(epochSeconds * 1000);
@@ -47,19 +41,25 @@ function addIntervalToEpoch(epochSeconds, interval) {
   return Math.floor(date.getTime() / 1000);
 }
 
-function getCreditLimits(planName, billingCycle) {
-  if (!planName || !billingCycle) return null;
+// credit table is flat: { standard: { amount, credits }, ... }
+// billingCycle is kept as a param so old calls still work
+function getCreditLimits(planName /*, billingCycle */) {
+  if (!planName) return null;
   const plan = credit[String(planName).toLowerCase()];
-  if (!plan) return null;
-  const cycle = plan[String(billingCycle).toLowerCase()];
-  if (!cycle) return null;
-  return { credits: cycle.credits };
+  if (!plan || plan.credits == null) return null;
+  return { credits: plan.credits };
+}
+
+// Months covered by ONE charge of a plan (monthly × 3 → 3, yearly × 1 → 12)
+function monthsPerCycle(plan) {
+  const intervals = Number(plan?.intervals) || 1;
+  return String(plan?.period).toLowerCase() === 'yearly' ? intervals * 12 : intervals;
 }
 
 
 router.post('/create-order-wallet', async (req, res) => {
   const razorpay = await getRazorpay();
-  const { purchaser, planName,amount } = req.body;
+  const { purchaser, planName,amount ,packId} = req.body;
   const customer_id = purchaser?.userid;
   const plan_Name = planName || "Wallet";
   const base_amount = Math.round(amount );
@@ -77,8 +77,8 @@ router.post('/create-order-wallet', async (req, res) => {
 
     // Insert order into database
     await db.promise().query(
-      `INSERT INTO subscriptions (razorpay_sub_id,sub_plan_id, user_id,total_count,paid_count,remaining_count, taxed_amount_in_paise, features, status,plan_Name) VALUES (?, ?, ?, ?, ? , ?, ?, ?, ? ,?)`,
-      [order.id, 5, customer_id, 1, 0, 0, taxed_amount_paise, JSON.stringify([1, 2, 3, 4]), "created",plan_Name]
+      `INSERT INTO subscriptions (razorpay_sub_id,sub_plan_id, user_id,total_count,paid_count,remaining_count, taxed_amount_in_paise, features, status,plan_Name ,packId) VALUES (?, ?, ?, ?, ? , ?, ?, ?, ? ,?,?)`,
+      [order.id, 5, customer_id, 1, 0, 0, taxed_amount_paise, JSON.stringify([1, 2, 3, 4]), "created",plan_Name,packId]
     );
 
     return res.status(200).json({ success: true, subscription: { id: order.id, } });
@@ -98,9 +98,6 @@ router.post('/create-order', async (req, res) => {
   console.log('📦 Create Order Request:', { plan, purchaser, planName });
   const rp_plan_id = plan;
   const customer_id = purchaser?.userid;
-
-
-
   try {
     if (!rp_plan_id || !customer_id) {
       return res.status(400).json({
@@ -149,75 +146,103 @@ router.post('/create-order', async (req, res) => {
 });
 
 router.post('/create-subscription', async (req, res) => {
-  const { plan, purchaser, months ,planName} = req.body;
-  console.log('📦 Create Subscription Request:', { plan, purchaser, months, planName});
+  const { plan, purchaser, months, planName, trial } = req.body;
+  console.log('📦 Create Subscription Request:', { plan, purchaser, months, planName, trial });
+
   const rp_plan_id = plan;
   const customer_id = purchaser?.userid;
-  const razorpay = await getRazorpay();
-
 
   try {
-    if (!rp_plan_id || !customer_id ) {
+    if (!rp_plan_id || !customer_id) {
       return res.status(400).json({
         success: false,
-        message: 'Missing required fields: plan_id, customer_id, selected features'
+        message: 'Missing required fields: plan or purchaser.userid',
       });
     }
+
     const [planResult] = await db.promise().query(
-      `SELECT *, ROUND(plan_amount + (gst_percent * plan_amount / 100)) AS taxed_amount 
-             FROM subscription_plans WHERE razorpay_plan_id = ?`,
+      `SELECT *, ROUND(plan_amount + (gst_percent * plan_amount / 100)) AS taxed_amount
+         FROM subscription_plans WHERE razorpay_plan_id = ?`,
       [rp_plan_id]
     );
 
-    let plan_details = planResult[0];
-    let all_features_taxed_amount = Math.round(plan_details.taxed_amount);
-    let taxed_am = all_features_taxed_amount ;
+    const plan_details = planResult[0];
+    if (!plan_details) {
+      return res.status(404).json({
+        success: false,
+        message: `Plan ${rp_plan_id} not found in subscription_plans`,
+      });
+    }
+    const startAfterTrial = Number(trial) === 0;
+    const TRIAL_DAYS = 7;
+    const now = Math.floor(Date.now() / 1000);
 
+    const taxed_am = Math.round(plan_details.taxed_amount);
+    const totalCount = Number(plan_details.total_count) || 1;
+    const cycleMonths = monthsPerCycle(plan_details);   // 3 / 6 / 12
+    const totalMonths = cycleMonths * totalCount;
     const subscriptionData = {
       plan_id: rp_plan_id,
       customer_notify: 1,
-      total_count: months,
+      total_count: totalCount,
       quantity: 1,
+      notes: { user_id: String(customer_id), plan_name: planName || '' },
     };
 
+    if (startAfterTrial) {
+      subscriptionData.start_at = now + TRIAL_DAYS * 24 * 60 * 60;
+    }
 
-     const subscription = await razorpay.subscriptions.create(subscriptionData);
-      const insert_sub_query = `INSERT INTO subscriptions 
-            (razorpay_sub_id, short_url, sub_plan_id, taxed_amount_in_paise, quantity, features, status,plan_Name, user_id, 
-            total_count, paid_count, remaining_count)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`;
+    const razorpay = await getRazorpay();
+    const subscription = await razorpay.subscriptions.create(subscriptionData);
+     const billingStart = subscription.start_at || now;                      // first ₹708 charge
+    const currentStart = now;                                               // access starts now
+    const currentEnd = startAfterTrial
+      ? billingStart                                                        // trial ends at first charge
+      : addIntervalToEpoch(billingStart, `${cycleMonths} months`);
+    const subStart = now;
+    const subEnd = addIntervalToEpoch(billingStart, `${totalMonths} months`);
+    const insert_sub_query = `INSERT INTO subscriptions
+      (razorpay_sub_id, short_url, sub_plan_id, taxed_amount_in_paise, quantity, features, status, plan_Name, user_id,current_start, current_end, sub_start, sub_end,
+       total_count, paid_count, remaining_count)
+      VALUES (?,?,?,?,?,?,?,?,?,FROM_UNIXTIME(?), FROM_UNIXTIME(?), FROM_UNIXTIME(?), FROM_UNIXTIME(?),?,?,?)`;
 
-      const sub_values = [
-        subscription.id,
-        subscription.short_url || "",
-        plan_details.id,
-        taxed_am,
-        1, 
-        JSON.stringify([1, 2, 3, 4]),
-        subscription.status,
-        planName,
-        customer_id,
-        subscription.total_count,
-        subscription.paid_count || 0,
-        subscription.remaining_count || months
-      ];
+    const sub_values = [
+      subscription.id,
+      subscription.short_url || '',
+      plan_details.id,
+      taxed_am,
+      1,
+      JSON.stringify([1, 2, 3, 4]),
+      subscription.status,
+      planName,
+      customer_id,
+      currentStart,
+      currentEnd,
+      subStart,
+      subEnd,
+      subscription.total_count ?? totalCount,
+      subscription.paid_count ?? 0,
+      subscription.remaining_count ?? totalCount,
+    ];
 
-      await db.promise().query(insert_sub_query, sub_values);
-     
-      return res.status(200).json({
-        success: true,
-        subscription: { id: subscription.id, plan_id: plan_details.id }
-      });
+    await db.promise().query(insert_sub_query, sub_values);
+
+    return res.status(200).json({
+      success: true,
+      subscription: { id: subscription.id, plan_id: plan_details.id },
+      trial: startAfterTrial,
+      start_at: subscription.start_at || null,
+    });
   } catch (error) {
     console.error('Error creating subscription:', error);
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: 'Failed to create subscription',
-      error: error.message
+      error: error?.error?.description || error.message,
     });
   }
 });
-
 
 router.post('/verify-subscription', async (req, res) => {
   const {
@@ -265,10 +290,6 @@ router.post('/verify-subscription', async (req, res) => {
 
     await connection.beginTransaction();
 
-    const sub_start = Math.floor(Date.now() / 1000);
-    const sub_end = addIntervalToEpoch(sub_start, '1 year');
-    const current_cycle_end = addIntervalToEpoch(sub_start, '1 month');
-
     const razorpay_id = isSubscription ? razorpay_subscription_id : razorpay_order_id;
 
     const [subResults] = await connection.query(
@@ -289,17 +310,28 @@ router.post('/verify-subscription', async (req, res) => {
     const subResult = subResults[0];
     const status = isSubscription ? 'active' : 'completed';
 
-    await connection.query(
-      `UPDATE subscriptions SET 
-        status = ?, 
-        current_start = FROM_UNIXTIME(?), 
-        current_end = FROM_UNIXTIME(?), 
-        sub_start = FROM_UNIXTIME(?), 
-        sub_end = FROM_UNIXTIME(?),
-        user_id = ? 
-      WHERE razorpay_sub_id = ?`,
-      [status, sub_start, current_cycle_end, sub_start, sub_end, userid, razorpay_id]
-    );
+    if (isSubscription) {
+      await connection.query(
+        `UPDATE subscriptions SET status = ?, user_id = ? WHERE razorpay_sub_id = ?`,
+        [status, userid, razorpay_id]
+      );
+    } else {
+      const sub_start = Math.floor(Date.now() / 1000);
+      const sub_end = addIntervalToEpoch(sub_start, '1 year');
+      const current_cycle_end = addIntervalToEpoch(sub_start, '1 month');
+
+      await connection.query(
+        `UPDATE subscriptions SET
+          status = ?,
+          current_start = FROM_UNIXTIME(?),
+          current_end = FROM_UNIXTIME(?),
+          sub_start = FROM_UNIXTIME(?),
+          sub_end = FROM_UNIXTIME(?),
+          user_id = ?
+        WHERE razorpay_sub_id = ?`,
+        [status, sub_start, current_cycle_end, sub_start, sub_end, userid, razorpay_id]
+      );
+    }
 
     const [userRows] = await connection.query(
       `SELECT role FROM chatsignup WHERE id = ? LIMIT 1`,
@@ -310,28 +342,18 @@ router.post('/verify-subscription', async (req, res) => {
     if (planName && planName.toLowerCase() !== 'wallet') {
       const activeplans = Number(activeplan) === 0 ? 1 : 1;
 
-      if (planName.toLowerCase() === 'setup') {
-        await connection.query(
-          `UPDATE chatsignup 
-            SET activeplan = ?, trial = 1, membership = ? 
-          WHERE id = ?`,
-          [activeplans, 1, userid]
-        );
-        console.log(`📝 Setup plan - activeplan/trial/membership updated for user: ${userid} (plan_id/sub_id skipped)`);
-      } else {
-        await connection.query(
-          `UPDATE chatsignup 
-            SET plan_id = ?, sub_id = ?, activeplan = ?, trial = 1, membership = ?, trial_pack = 1,trail_pack_date = NOW()
-          WHERE id = ?`,
-          [plan_id, subResult.id, activeplans, 1, userid]
-        );
-        console.log(`📝 ${planName} plan updated for user: ${userid}`);
-      }
+      await connection.query(
+        `UPDATE chatsignup 
+          SET plan_id = ?, sub_id = ?, activeplan = ?, trial = 1, membership = ?, trial_pack = 1, trail_pack_date = NOW()
+        WHERE id = ?`,
+        [plan_id, subResult.id, activeplans, 1, userid]
+      );
+      console.log(`📝 ${planName} plan updated for user: ${userid}`);
     } else {
       console.log('💳 Wallet plan - No plan_id/sub_id update');
     }
 
-    if (planName && planName.toLowerCase() !== 'wallet' && planName.toLowerCase() !== 'setup') {
+    if (planName && planName.toLowerCase() !== 'wallet') {
       const billingCycle = isSubscription ? 'monthly' : 'yearly';
       const creditLimits = getCreditLimits(planName, billingCycle);
 
@@ -344,8 +366,6 @@ router.post('/verify-subscription', async (req, res) => {
       } else {
         console.warn(`⚠️ No credit matched for plan: ${planName}, cycle: ${billingCycle}`);
       }
-    } else if (planName && planName.toLowerCase() === 'setup') {
-      console.log('ℹ️ Setup plan - no credits added');
     }
 
     await connection.query(
@@ -455,13 +475,22 @@ router.post("/juristbot-webhook-subscription-charge", async (req, res) => {
       subscription["refearn"] = 1;
     }
 
-    subscription["current_start"] = subscription.current_start || Math.floor(Date.now() / 1000);
-    subscription["current_end"] = addIntervalToEpoch(subscription["current_start"], '1 month');
+    const isOrderEntity = subscription.id.includes("order");
+
+    if (isOrderEntity) {
+      subscription["current_start"] = Math.floor(Date.now() / 1000);
+      subscription["current_end"] = addIntervalToEpoch(subscription["current_start"], '1 month');
+    } else {
+      subscription["current_start"] = subscription.current_start || null;
+      subscription["current_end"] = subscription.current_end || null;
+    }
 
     await connection.query(
       `UPDATE subscriptions SET
         status = ?, total_count = ?, paid_count = ?, remaining_count = ?,
-        current_start = FROM_UNIXTIME(?), current_end = FROM_UNIXTIME(?) ,refearn = 0
+        current_start = COALESCE(FROM_UNIXTIME(?), current_start),
+        current_end   = COALESCE(FROM_UNIXTIME(?), current_end),
+        refearn = 0
         WHERE razorpay_sub_id = ?`, 
       [
         subscription.status,
@@ -554,7 +583,7 @@ router.post("/juristbot-webhook-subscription-charge", async (req, res) => {
 
         console.log(`📊 Webhook - Processing ${planName}  | Recurring: ${isRecurring}`);
 
-          if (planName !== 'wallet' && planName !== 'setup' && subscription.paid_count > 1) {
+          if (planName !== 'wallet' && subscription.paid_count > 1) {
             const creditLimits = getCreditLimits(subData.plan_Name, billingCycle, false);
             
             if (creditLimits) {
@@ -571,7 +600,7 @@ router.post("/juristbot-webhook-subscription-charge", async (req, res) => {
             } else {
               console.warn(`⚠️ No credits found for ${userRole} - ${billingCycle}`);
             }
-          } else if (planName !== 'wallet' && planName !== 'setup' && subscription.paid_count === 1) {
+          } else if (planName !== 'wallet' && subscription.paid_count === 1) {
             console.log(`ℹ️ First payment (paid_count=1) for ${planName} — credits already added via /verify-subscription, skipping webhook credit insert`);
           }
         // Auto-enroll student in course if needed
@@ -593,34 +622,9 @@ router.post("/juristbot-webhook-subscription-charge", async (req, res) => {
 
           console.log(`📚 Enrollment Summary - User: ${subData.user_id}, Plan: ${planName}, Course: 1`);
 
-
-        if (planName === "setup") {
-          const setupCredits = initialactivecredit.setup.credits;
-
-          const [walletRes] = await connection.query(
-            `SELECT wallet_amount FROM wallet WHERE user_id = ?`,
-            [subData.user_id]
-          );
-
-          if (walletRes.length) {
-            const prevWalletAmount = parseFloat(walletRes[0].wallet_amount) || 0;
-            const updatedWalletAmount = prevWalletAmount + setupCredits;
-            await connection.query(
-              `UPDATE wallet SET wallet_amount = ? WHERE user_id = ?`,
-              [updatedWalletAmount.toFixed(2), subData.user_id]
-            );
-          } else {
-            await connection.query(
-              `INSERT INTO wallet (user_id, wallet_amount) VALUES (?, ?)`,
-              [subData.user_id, setupCredits.toFixed(2)]
-            );
-          }
-          console.log(`💳 Setup plan credits (${setupCredits}) added to wallet for user ${subData.user_id}`);
-        }
-
         // Handle wallet plan
         if (planName === "wallet") {
-          const baseAmount = (subData.taxed_amount_in_paise / 100) / 1.18;
+          const baseAmount = subData.packId ? (wallet_credit_balance[subData.packId]?.credits || 0) : 0;
           const newCredit = parseFloat(baseAmount.toFixed(2));
 
           const [walletRes] = await connection.query(
@@ -655,13 +659,15 @@ router.post("/juristbot-webhook-subscription-charge", async (req, res) => {
           billPeriod = "top up";
           description = "JuristBot Wallet Top-up";
           baseAmountRupees = Number(preGst.toFixed(2));
-        } else if ((subData.plan_Name || "").toLowerCase() === "setup") {
-          billPeriod = "Ai activation";
-          description = "JuristBot Ai activation";
+        } else if (isOrder) {
+          billPeriod = "1 year";
+          description = "JuristBot yearly Subscription";
           baseAmountRupees = (planData?.plan_amount || 0) / 100;
-        }else {
-          billPeriod = isOrder ? "1 year" : "1 month";
-          description = isOrder ? "JuristBot yearly Subscription" : "JuristBot monthly Subscription";
+        } else {
+          // Platform fee: bill period from the plan (3 / 6 / 12 months)
+          const cycleMonths = monthsPerCycle(planData);
+          billPeriod = cycleMonths === 12 ? "1 year" : `${cycleMonths} months`;
+          description = `JuristBot Platform Fee - ${billPeriod} software access`;
           baseAmountRupees = (planData?.plan_amount || 0) / 100;
         }
 
@@ -721,46 +727,64 @@ router.post("/juristbot-webhook-subscription-charge", async (req, res) => {
   }
 });
 
-
-
 router.post("/cancel-subscription", async (req, res) => {
-  const razorpay = await getRazorpay();
   const { razorpay_sub_id } = req.body;
 
   if (!razorpay_sub_id) {
     return res.status(400).json({ error: "Missing Parameters" });
   }
+
   try {
+    const razorpay = await getRazorpay();
+
     const subscription = await razorpay.subscriptions.cancel(razorpay_sub_id, false);
-    console.log("Razorpay cancel response:", subscription);
+    console.log("Razorpay cancel response:", subscription.status);
+
     const updatedSub = await razorpay.subscriptions.fetch(razorpay_sub_id);
     console.log("Updated subscription status:", updatedSub.status);
 
+    // Paid user  → Razorpay sends current_end (end of the paid 3/6/12 month cycle)
+    // Trial user → no charge yet, current_end is null → keep the trial end date
+    //              already saved in our DB (current_end = first charge date)
+    const rpCurrentEnd = updatedSub.current_end || null;
+
     await db.promise().query(
-      `UPDATE subscriptions SET 
-        status = ?, 
-        sub_end = FROM_UNIXTIME(?), 
-        total_count = ?, 
+      `UPDATE subscriptions SET
+        status = ?,
+        sub_end = COALESCE(FROM_UNIXTIME(?), current_end, sub_end),
+        total_count = ?,
         paid_count = ?,
-        remaining_count = ?, 
+        remaining_count = ?,
         short_url = ?
        WHERE razorpay_sub_id = ?`,
       [
         updatedSub.status,
-        updatedSub.current_end,
+        rpCurrentEnd,
         updatedSub.total_count,
         updatedSub.paid_count,
         updatedSub.remaining_count,
-        updatedSub.short_url,
+        updatedSub.short_url || '',
         razorpay_sub_id
       ]
     );
-    res.status(200).json({ message: "success", status: updatedSub.status });
+
+    const [rows] = await db.promise().query(
+      `SELECT sub_end FROM subscriptions WHERE razorpay_sub_id = ?`,
+      [razorpay_sub_id]
+    );
+
+    res.status(200).json({
+      message: "success",
+      status: updatedSub.status,
+      access_until: rows[0]?.sub_end || null,
+    });
   } catch (error) {
-    res.status(500).json({ message: "failure", error: error.message });
+    console.error("Cancel subscription error:", error);
+    res.status(500).json({
+      message: "failure",
+      error: error?.error?.description || error.message,
+    });
   }
 });
-
-
 
 module.exports = router;

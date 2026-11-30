@@ -386,6 +386,7 @@ const uploadToS3 = async (bucket, key, buffer) => {
     };
    const sanitizedInvoiceName = sanitizeFilename(invoiceDetails.invoiceNo);
    const s3Key = `invoicepdf/${sanitizedInvoiceName}.pdf`;
+    // const s3Key = `invoice_dev/${sanitizedInvoiceName}.pdf`;
     try {
         await uploadToS3('jurist-bot', s3Key, pdfBuffer);
         sendInvoiceToEmail({

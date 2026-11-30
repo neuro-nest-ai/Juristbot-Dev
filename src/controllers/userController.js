@@ -17,28 +17,6 @@ function generateOtp() {
   return otp.toString();
 }
 
-async function ensureReviewsTable() {
-  await db.promise().query(`
-    CREATE TABLE IF NOT EXISTS lawyer_reviews (
-      id INT AUTO_INCREMENT PRIMARY KEY,
-      lawyer_id INT NOT NULL,
-      requirement_id INT NULL,
-      reviewer_name VARCHAR(255) NOT NULL,
-      review_text TEXT NOT NULL,
-      rating TINYINT UNSIGNED NOT NULL,
-      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      INDEX idx_lawyer_reviews_lawyer (lawyer_id),
-      INDEX idx_lawyer_reviews_requirement (requirement_id)
-    )
-  `);
-  try {
-    await db.promise().query('ALTER TABLE lawyer_reviews ADD COLUMN requirement_id INT NULL AFTER lawyer_id');
-    await db.promise().query('ALTER TABLE lawyer_reviews ADD INDEX idx_lawyer_reviews_requirement (requirement_id)');
-  } catch (error) {
-    if (!/duplicate column|duplicate key name/i.test(error.message || '')) throw error;
-  }
-}
-
 async function sendOtpSms(mobile_no, otp, username) {
   const smsUrl = `http://app.mydreamstechnology.in/vb/apikey.php?apikey=COjI30bE6jtsHh6W&senderid=JURBOT&number=${mobile_no}&message=Dear ${username}, Welcome to JuristBot. Enter OTP ${otp} to register and start your legal journey with us. Please Don't Share With Anyone. OTP valid only for 30min.`;
   try {
@@ -109,90 +87,100 @@ exports.signup = async (req, res) => {
 
 
 
-exports.login = (req, res) => {
-  const email = String(req.body.email || '').trim().toLowerCase();
-  const pass_word = String(req.body.pass_word || '').trim();
 
-  const demoAccounts = [
-    { email: process.env.DEMO_LOGIN_EMAIL, password: process.env.DEMO_LOGIN_PASSWORD, id: 0, username: 'Demo Requester', role: 'user' },
-    { email: 'demo.user@juristbot.local', password: process.env.DEMO_LOGIN_PASSWORD, id: 0, username: 'Demo Requester', role: 'user' },
-    { email: process.env.DEMO_ADVOCATE_LOGIN_EMAIL || 'demo.advocate@juristbot.local', password: 'Advocate@12345', id: -1, username: 'Demo Advocate', role: 'advocate' },
-    { email: 'demo.advocate@juristbot.local', password: 'Advocate@12345', id: -1, username: 'Demo Advocate', role: 'advocate' },
-    { email: 'steffi@neuronestai.in', password: 'Advocate@12345', id: -1, username: 'Demo Advocate', role: 'advocate' },
-  ];
-  const demoAccount = demoAccounts.find((account) => account.email === email && account.password === pass_word);
-  if (process.env.NODE_ENV === 'Dev' && process.env.DEMO_AUTH_ENABLED === 'true' && demoAccount) {
-    const token = jwt.sign({
-      id: demoAccount.id,
-      username: demoAccount.username,
-      mobile_no: '9000000022',
-      role: demoAccount.role,
-      email,
-      state: 'Tamil Nadu',
-      trial: 1,
-      free_tier: 1,
-    }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' });
-    return res.status(200).json(token);
+exports.login = (req, res) => {
+  const { email, pass_word } = req.body;
+
+  if (!email || !pass_word) {
+    return res.status(400).json({
+      message: "Email and password are required"
+    });
   }
 
-  const query = `SELECT usr.*,sub.status,sub.sub_end ,sub.id AS sub_id,
-                  sub.short_url,usr.plan_id,sub.features,
-                  sub.razorpay_sub_id AS rp_sub_id
-                  FROM chatsignup usr
-                  LEFT JOIN subscriptions sub ON usr.sub_id = sub.id
-                  WHERE usr.email = ?`;
+  const query = `
+    SELECT usr.*, sub.status, sub.sub_end, sub.id AS sub_id,
+           sub.short_url, usr.plan_id, sub.features,
+           sub.razorpay_sub_id AS rp_sub_id
+    FROM chatsignup usr
+    LEFT JOIN subscriptions sub ON usr.sub_id = sub.id
+    WHERE usr.email = ? AND usr.deleted = 0
+  `;
 
   db.query(query, [email], async (err, results) => {
     if (err) {
-      console.error('Error executing MySQL query: ' + err.stack);
-      return res.status(500).json({ message: 'Internal server error' });
+      console.error("Error executing MySQL query:", err);
+      return res.status(500).json({
+        message: "Internal server error"
+      });
     }
+
     if (results.length === 0) {
-      return res.status(404).json({ message: 'User not found or invalid email' });
+      return res.status(401).json({
+        message: "Account not found or deleted"
+      });
     }
 
     const user = results[0];
 
     try {
-      // 1. Password munnadi check pannu
       const match = await bcrypt.compare(pass_word, user.pass_word);
+
       if (!match) {
-        return res.status(401).json({ message: 'Please enter the correct password' });
+        return res.status(401).json({
+          message: "Please enter the correct password"
+        });
       }
 
-      // 2. OTP verify aagala na -> pudhu OTP generate + send
       if (user.verify_otp === 0) {
         const otp = generateOtp();
-        const updateOtpSql = 'UPDATE chatsignup SET otp = ? WHERE id = ?';
+        const updateOtpSql =
+          "UPDATE chatsignup SET otp = ? WHERE id = ?";
 
         db.query(updateOtpSql, [otp, user.id], async (updErr) => {
           if (updErr) {
-            console.error('OTP update error:', updErr);
-            return res.status(500).json({ message: 'Failed to generate OTP' });
+            console.error("OTP update error:", updErr);
+            return res.status(500).json({
+              message: "Failed to generate OTP"
+            });
           }
+
           try {
             await sendEmail(user.email, {
               template: "otp_template",
               otp: otp,
-              username: user.username,
+              username: user.username
             });
+
             await sendOtpSms(user.mobile_no, otp, user.username);
           } catch (notifyErr) {
-            console.error('OTP resend failed:', notifyErr);
+            console.error("OTP resend failed:", notifyErr);
           }
-          // frontend indha exact message-a check pannuthu, so maathaadha
-          return res.status(403).json({ message: 'OTP is not verified. Please sign up again.' });
+
+          return res.status(403).json({
+            message: "OTP is not verified. Please sign up again."
+          });
         });
-        return; // mukkiyam: inga stop pannu
+
+        return;
       }
 
-      // 3. Ellam OK na -> active update + token
-      const updateQuery = 'UPDATE chatsignup SET active = 1 WHERE id = ?';
-      db.query(updateQuery, [user.id], (updateErr) => {
+      const updateQuery =
+        "UPDATE chatsignup SET active = 1 WHERE id = ? AND deleted = 0";
+
+      db.query(updateQuery, [user.id], (updateErr, updateResult) => {
         if (updateErr) {
-          console.error('Error updating user active status:', updateErr);
-          return res.status(500).json({ message: 'Error updating user status' });
+          console.error("Error updating user status:", updateErr);
+          return res.status(500).json({
+            message: "Error updating user status"
+          });
         }
+
+        if (updateResult.affectedRows === 0) {
+          return res.status(401).json({
+            message: "Account is deleted or unavailable"
+          });
+        }
+
         const payload = {
           id: user.id,
           username: user.username,
@@ -211,17 +199,27 @@ exports.login = (req, res) => {
           trial: Number(user.trial) === 1 ? 1 : 0,
           activeplan: user.activeplan,
           oldchat: user.oldchat,
-           free_tier: user.free_tier
+          free_tier: user.free_tier
         };
-        const token = jwt.sign(payload, process.env.JWT_SECRET_KEY, { expiresIn: '7h' });
-        res.status(200).json(token);
+
+        const token = jwt.sign(
+          payload,
+          process.env.JWT_SECRET_KEY,
+          { expiresIn: "7h" }
+        );
+
+        return res.status(200).json(token);
       });
+
     } catch (error) {
-      console.error('Login error:', error);
-      res.status(500).json({ message: 'Internal server error' });
+      console.error("Login error:", error);
+      return res.status(500).json({
+        message: "Internal server error"
+      });
     }
   });
 };
+
 
 
 
@@ -310,62 +308,122 @@ exports.logout = (req, res) => {
   });
 };
 
+// Soft Delete Account
+exports.deleteAccount = async (req, res) => {
+  try {
+    const { id } = req.params;
 
-
-
-exports.reportUser = (req, res) => {
-  const { user_id, username, report_details } = req.body;
-
-  const sql = 'INSERT INTO user_report (user_id, username, report_details) VALUES (?, ?, ?)';
-
-  db.query(sql, [user_id, username, report_details], (err, result) => {
-    if (err) {
-      console.error('Database Query Error:', err);
-      return res.status(500).send({ error: true, message: 'Database query failed' });
+    if (!id) {
+      return res.status(400).json({
+        success: false,
+        message: "User ID is required"
+      });
     }
-    res.send({ error: false, message: 'Report sent successfully.' });
-  });
+
+    const [result] = await db.promise().query(
+      `UPDATE chatsignup
+       SET deleted = 1, active = 0
+       WHERE id = ? AND deleted = 0`,
+      [id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found or account already deleted"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Account deleted successfully"
+    });
+
+  } catch (error) {
+    console.error("Delete Account Error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error"
+    });
+  }
 };
-
-
 
 
 
 exports.sendotpsmail = (req, res) => {
   const { email } = req.body;
 
-  db.query('SELECT * FROM chatsignup WHERE email = ?', [email], (err, result) => {
-    if (err) {
-      console.error('Database query error:', err);
-      return res.status(500).json({ error: true, message: 'Database query failed' });
-    }
-
-    if (result.length === 0) {
-      return res.status(400).json({ error: true, message: 'Email not found. Please enter a correct email.' });
-    }
-
-    const otp = generateOtp();
-
-    db.query('UPDATE chatsignup SET otp = ? WHERE email = ?', [otp, email], async (err) => {
-      if (err) {
-        console.error('Database update error:', err);
-        return res.status(500).json({ error: true, message: 'Failed to update OTP' });
-      }
-
-      try {
-        await sendEmail(email, {
-          template: "forget_otp_template",
-          otp: otp,
-          username: result[0].username || "User"
-        });
-
-        return res.json({ error: false, message: 'OTP sent to email.' });
-      } catch (emailErr) {
-        console.error('Failed to send OTP email:', emailErr);
-        return res.status(500).json({ error: true, message: 'OTP updated but failed to send email.' });
-      }
+  if (!email) {
+    return res.status(400).json({
+      error: true,
+      message: 'Email is required.'
     });
-  });
+  }
+
+  db.query(
+    'SELECT * FROM chatsignup WHERE email = ? AND deleted = 0',
+    [email],
+    (err, result) => {
+      if (err) {
+        console.error('Database query error:', err);
+        return res.status(500).json({
+          error: true,
+          message: 'Database query failed'
+        });
+      }
+
+      if (result.length === 0) {
+        return res.status(400).json({
+          error: true,
+          message: 'Email not found. Please enter a correct email.'
+        });
+      }
+
+      const otp = generateOtp();
+
+      db.query(
+        'UPDATE chatsignup SET otp = ? WHERE email = ? AND deleted = 0',
+        [otp, email],
+        async (err, updateResult) => {
+          if (err) {
+            console.error('Database update error:', err);
+            return res.status(500).json({
+              error: true,
+              message: 'Failed to update OTP'
+            });
+          }
+
+          if (updateResult.affectedRows === 0) {
+            return res.status(400).json({
+              error: true,
+              message: 'Account not found or deleted.'
+            });
+          }
+
+          try {
+            await sendEmail(email, {
+              template: "forget_otp_template",
+              otp: otp,
+              username: result[0].username || "User"
+            });
+
+            return res.json({
+              error: false,
+              message: 'OTP sent to email.'
+            });
+
+          } catch (emailErr) {
+            console.error('Failed to send OTP email:', emailErr);
+            return res.status(500).json({
+              error: true,
+              message: 'OTP updated but failed to send email.'
+            });
+          }
+        }
+      );
+    }
+  );
 };
 
 
@@ -379,27 +437,84 @@ async function sendOtpSmsforget(mobile_no, otp) {
   }
 }
 
+
 exports.sendotpforgetpass = (req, res) => {
   const { mobile_no } = req.body;
-  console.log('Received mobile number for OTP:', mobile_no);
-  db.query('SELECT * FROM chatsignup WHERE mobile_no = ?', [mobile_no], (err, result) => {
-    if (err) {
-      console.error('Database query error:', err);
-      return res.status(500).json({ error: true, message: 'Database query failed' });
-    }
-    if (result.length === 0) {
-      return res.status(400).json({ error: true, message: 'Mobile  not found  please correct Mobile No' });
-    }
-    const otp = generateOtp();
-    db.query('UPDATE chatsignup SET otp = ? WHERE mobile_no = ?', [otp, mobile_no], (err) => {
-      if (err) {
-        console.error('Database update error:', err);
-        return res.status(500).json({ error: true, message: 'Failed to update OTP' });
-      }
-      sendOtpSmsforget(mobile_no, otp);
-      return res.json({ error: false, message: 'OTP sent to mobile.' });
+
+  if (!mobile_no) {
+    return res.status(400).json({
+      error: true,
+      message: 'Mobile number is required.'
     });
-  });
+  }
+
+  console.log('Received mobile number for OTP:', mobile_no);
+
+  db.query(
+    'SELECT * FROM chatsignup WHERE mobile_no = ? AND deleted = 0',
+    [mobile_no],
+    (err, result) => {
+      if (err) {
+        console.error('Database query error:', err);
+        return res.status(500).json({
+          error: true,
+          message: 'Database query failed'
+        });
+      }
+
+      if (result.length === 0) {
+        return res.status(400).json({
+          error: true,
+          message: 'Mobile number not found. Please enter a correct mobile number.'
+        });
+      }
+
+      const otp = generateOtp();
+
+      db.query(
+        'UPDATE chatsignup SET otp = ? WHERE mobile_no = ? AND deleted = 0',
+        [otp, mobile_no],
+        (err, updateResult) => {
+          if (err) {
+            console.error('Database update error:', err);
+            return res.status(500).json({
+              error: true,
+              message: 'Failed to update OTP'
+            });
+          }
+
+          if (updateResult.affectedRows === 0) {
+            return res.status(400).json({
+              error: true,
+              message: 'Account not found or deleted.'
+            });
+          }
+
+          try {
+            const smsResult = sendOtpSmsforget(mobile_no, otp);
+
+            if (smsResult && typeof smsResult.catch === 'function') {
+              smsResult.catch((smsErr) => {
+                console.error('Failed to send OTP SMS:', smsErr);
+              });
+            }
+
+            return res.json({
+              error: false,
+              message: 'OTP sent to mobile.'
+            });
+
+          } catch (smsErr) {
+            console.error('Failed to send OTP SMS:', smsErr);
+            return res.status(500).json({
+              error: true,
+              message: 'OTP updated but failed to send SMS.'
+            });
+          }
+        }
+      );
+    }
+  );
 };
 
 
@@ -724,7 +839,8 @@ exports.calsprofile = (req, res) => {
       activeplan,
       is_course_active,
       membership,
-      free_tier: userRes[0].free_tier
+      free_tier: userRes[0].free_tier,
+      trial: Number(userRes[0].trial) === 1 ? 1 : 0
     },
     plan: {
       planName: null,
@@ -1010,9 +1126,12 @@ exports.getProfileweb = async (req, res) => {
   }
 };
 
+
 exports.getmemberlisting = async (req, res) => {
   try {
-    const { town, state } = req.query;   // both optional
+    const search = (req.query.search || "").trim();
+    const town = (req.query.town || "").trim();
+    const state = (req.query.state || "").trim();
 
     let query = `SELECT id, username, about, templatepath, town,
                    years_active, year_ex, whatsapp_no, success_rate,
@@ -1020,23 +1139,38 @@ exports.getmemberlisting = async (req, res) => {
                    law_specialists, role, address, jurisdiction, profile_img
                  FROM chatsignup
                  WHERE membership = 1`;
-    let values = [];
+    const values = [];
+    let orderBy = " ORDER BY id DESC";
 
-    if (town) {
-      query += ` AND town LIKE ?`;
-      values.push(`%${town}%`);   // LIKE handles minor spelling differences
+    if (search) {
+      // One text box = District OR State -> check every location column
+      query += ` AND (town LIKE ? OR state LIKE ? OR jurisdiction LIKE ?)`;
+      values.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    } else if (town || state) {
+      // Geo-detect: town OR state (town is often NULL in DB)
+      const conds = [];
+      if (town) {
+        conds.push("town LIKE ?");
+        values.push(`%${town}%`);
+      }
+      if (state) {
+        conds.push("state LIKE ?");
+        values.push(`%${state}%`);
+      }
+      query += ` AND (${conds.join(" OR ")})`;
+
+      // Lawyers in the same town come first
+      if (town) {
+        orderBy = " ORDER BY (town LIKE ?) DESC, id DESC";
+        values.push(`%${town}%`);
+      }
     }
-    if (state) {
-      query += ` AND state LIKE ?`;
-      values.push(`%${state}%`);
-    }
+
+    query += orderBy;
 
     const [rows] = await db.promise().query(query, values);
 
-    if (rows.length === 0) {
-      return res.status(404).json({ message: "No profiles found" });
-    }
-
+    // Empty result is not an error -> 200 with []
     for (const profile of rows) {
       if (profile.profile_img) {
         profile.profile_img = await checkS3File(profile.profile_img);
@@ -1052,18 +1186,17 @@ exports.getmemberlisting = async (req, res) => {
 
 
 exports.submitReview = async (req, res) => {
-  const { lawyer_id, requirement_id, reviewer_name, review_text, rating } = req.body;
+  const { lawyer_id, reviewer_name, review_text, rating } = req.body;
 
   if (!lawyer_id || !reviewer_name || !review_text || !rating) {
     return res.status(400).json({ error: 'All fields required' });
   }
 
   try {
-    await ensureReviewsTable();
     await db.promise().query(
-      `INSERT INTO lawyer_reviews (lawyer_id, requirement_id, reviewer_name, review_text, rating)
-       VALUES (?, ?, ?, ?, ?)`,
-      [lawyer_id, requirement_id || null, reviewer_name, review_text, rating]
+      `INSERT INTO lawyer_reviews (lawyer_id, reviewer_name, review_text, rating) 
+       VALUES (?, ?, ?, ?)`,
+      [lawyer_id, reviewer_name, review_text, rating]
     );
     return res.status(200).json({ message: 'Review submitted successfully' });
   } catch (err) {
@@ -1075,7 +1208,6 @@ exports.submitReview = async (req, res) => {
 exports.getReviews = async (req, res) => {
   const { lawyer_id } = req.query;
   try {
-    await ensureReviewsTable();
     const [rows] = await db.promise().query(
       `SELECT reviewer_name, review_text, rating, created_at 
        FROM lawyer_reviews WHERE lawyer_id = ? ORDER BY created_at DESC`,
