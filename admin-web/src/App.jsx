@@ -20,6 +20,7 @@ import './component/pages/QuestionChat.css';
 import './component/pages/MyReferrals.css';
 import './component/pages/adminChat.css';
 import './component/blog/blogupload.css';
+import './component/style/marketplace-admin.css';
 
 /* Theme comes last so it wins over the legacy page styles */
 import './styles/legacy-dark.css';
@@ -56,6 +57,7 @@ const PlaybooksToApprove = lazy(() => import('./component/pages/playbook/playboo
 const LegalTerms = lazy(() => import('./component/pages/playbook/legalterms')); 
 const Advocatereview = lazy(() => import('./component/pages/playbook/advocatereview'));
 const Blogupload = lazy(() => import('./component/blog/blogupload'));
+const MarketplaceAdmin = lazy(() => import('./component/pages/MarketplaceAdmin'));
 const PageLoader = () => (
   <div className="page-loader" role="status" aria-live="polite">
     <span className="page-loader-dot" />
@@ -109,6 +111,7 @@ function MainLayout() {
             <Route path="/legal-terms" element={<PrivateRoute element={LegalTerms} />} />
             <Route path="/advocatereview" element={<PrivateRoute element={Advocatereview} />} />
             <Route path="/blogupload" element={<PrivateRoute element={Blogupload} />} />
+            <Route path="/marketplace-admin" element={<PrivateRoute element={MarketplaceAdmin} />} />
           </Routes>
         </Suspense>
       </main>

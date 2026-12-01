@@ -44,7 +44,8 @@ const NAV_GROUPS = [
       { key: "playbook", to: "/playbook", label: "Playbooks", icon: LuBookOpen  },
       { key: "playbooks-to-approve", to: "/playbooks-to-approve", label: "Playbooks to approve", icon: LuClipboardCheck },
       { key: "legal-terms", to: "/legal-terms", label: "Legal terms", icon: LuScale  },
-      { key: "advocatereview", to: "/advocatereview", label: "Advocate review", icon: LuClipboardCheck  },
+       { key: "advocatereview", to: "/advocatereview", label: "Advocate review", icon: LuClipboardCheck  },
+       { key: "marketplace-admin", to: "/marketplace-admin", label: "Marketplace admin", icon: LuScale  },
       { key: "blogupload", to: "/blogupload", label: "Blog Upload", icon: LuFileText  },
   ]},
   {
