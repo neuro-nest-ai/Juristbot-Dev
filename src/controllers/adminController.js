@@ -59,21 +59,6 @@ exports.adminLogin = (req, res) => {
     }
 
     if (results.length === 0) {
-      if (
-        process.env.NODE_ENV === 'Dev' &&
-        email === process.env.DEMO_ADMIN_LOGIN_EMAIL &&
-        pass_word === process.env.DEMO_ADMIN_LOGIN_PASSWORD
-      ) {
-        return res.status(200).json({
-          message: 'Login successful',
-          id: 'demo-admin',
-          username: 'Super Admin',
-          role: 'admin',
-          screens: ['dashboard', 'Subscribtion', 'trail-subscribtion', 'drafts', 'transaction', 'billing-sync', 'marketplace-admin', 'user-list', 'referrals', 'documents', 'documentsverify', 'quessionchat', 'chathistorylist', 'blogupload'],
-          referral_code: null,
-          token: jwt.sign({ id: 'demo-admin', username: 'Super Admin', role: 'admin', email }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' })
-        });
-      }
       return res.status(404).json({ message: 'User not found or invalid credentials' });
     }
 
