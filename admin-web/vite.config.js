@@ -5,11 +5,11 @@ import react from "@vitejs/plugin-react";
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 3012,        // same port the CRA app used
+    port: 5173,
     open: true,
   },
   preview: {
-    port: 3012,
+    port: 5173,
   },
   build: {
     outDir: "build",   // keeps the existing Dockerfile (COPY /app/build) working
