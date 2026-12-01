@@ -9,6 +9,9 @@
 .marketplace-admin-header-actions button { padding: 11px 15px; border: 0; border-radius: 8px; background: #f4b91f; color: #171717; font-weight: 700; }
 .marketplace-admin-header-actions button:disabled { opacity: .6; }
 .marketplace-admin-message { margin-bottom: 16px; padding: 12px 14px; border: 1px solid #694d1b; border-radius: 8px; background: #2e2819; color: #f2cf75; font-size: 13px; }
+.marketplace-admin-tabs { display: flex; gap: 8px; margin-bottom: 18px; overflow-x: auto; border-bottom: 1px solid #273354; }
+.marketplace-admin-tabs button { padding: 11px 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #8993b0; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.marketplace-admin-tabs button:hover, .marketplace-admin-tabs button.active { border-bottom-color: #f4b91f; color: #f4b91f; }
 .marketplace-admin-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
 .marketplace-admin-summary-card { padding: 18px; border: 1px solid #273354; border-radius: 13px; background: #151b30; }
 .marketplace-admin-summary-card span, .marketplace-admin-summary-card small { display: block; color: #8993b0; font-size: 11px; }.marketplace-admin-summary-card strong { display: block; margin: 9px 0 4px; color: #f3f5fa; font-size: 25px; }.marketplace-admin-summary-card.gold { border-color: #72591a; }.marketplace-admin-summary-card.gold strong { color: #f4b91f; }.marketplace-admin-summary-card.green strong { color: #45db91; }.marketplace-admin-summary-card.blue strong { color: #6caeff; }.marketplace-admin-summary-card.orange strong { color: #ffb24e; }

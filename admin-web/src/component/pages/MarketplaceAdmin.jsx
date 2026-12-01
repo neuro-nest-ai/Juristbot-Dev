@@ -20,11 +20,38 @@ function DataTable({ title, columns, rows, empty }) {
   return <section className="marketplace-admin-panel"><div className="marketplace-admin-panel-heading"><h2>{title}</h2><span>{rows.length} records</span></div>{rows.length ? <div className="marketplace-admin-table"><div className="marketplace-admin-table-row marketplace-admin-table-head">{columns.map((column) => <span key={column.key}>{column.label}</span>)}</div>{rows.map((row, index) => <div className="marketplace-admin-table-row" key={row.id || row.reference || index}>{columns.map((column) => <span key={column.key} className={column.className ? column.className(row) : ""}>{column.render ? column.render(row) : row[column.key] || "-"}</span>)}</div>)}</div> : <div className="marketplace-admin-empty">{empty}</div>}</section>;
 }
 
+function ViewTabs({ activeView, onChange }) {
+  return <nav className="marketplace-admin-tabs" aria-label="Marketplace admin sections">
+    {[['overview', 'Overview'], ['review', 'Advocate review'], ['posts', 'Draft posts'], ['workers', 'Workers'], ['transactions', 'Transactions']].map(([key, label]) => <button key={key} type="button" className={activeView === key ? "active" : ""} onClick={() => onChange(key)}>{label}</button>)}
+  </nav>;
+}
+
+function MarketplaceAdminReview({ records, query }) {
+  const visible = records.filter((record) => `${record.advocate_name || record.worker_name || ""} ${record.title || ""}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <DataTable title="Advocate review" columns={[{ key: "advocate_name", label: "Advocate", render: (row) => row.advocate_name || row.worker_name || "Awaiting advocate" }, { key: "title", label: "Practice / draft", render: (row) => row.title || "Marketplace draft" }, { key: "gross_amount", label: "Payout", render: (row) => money(row.gross_amount || row.amount) }, { key: "status", label: "Status", render: (row) => row.refund_request_id || row.refund_request ? "Refund requested" : row.settlement_ready ? "Ready for settlement" : "Payment held" }]} rows={visible} empty="No advocate review records found." />;
+}
+
+function MarketplaceAdminDraftPosts({ records, query }) {
+  const visible = records.filter((record) => `${record.title || ""} ${record.requester_name || ""} ${record.user_id || ""}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <DataTable title="Draft posts" columns={[{ key: "id", label: "ID", render: (row) => row.id ? `DR-${row.id}` : "-" }, { key: "title", label: "Request title", render: (row) => row.title || row.legal_service || "Marketplace draft" }, { key: "requester_name", label: "Requester", render: (row) => row.requester_name || `User #${row.user_id || "-"}` }, { key: "status", label: "Status", render: (row) => statusLabel(row.status) }]} rows={visible} empty="No draft posts found." />;
+}
+
+function MarketplaceAdminWorkers({ records, query }) {
+  const visible = records.filter((record) => `${record.advocate_name || record.worker_name || ""} ${record.title || ""}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <DataTable title="Workers" columns={[{ key: "worker_name", label: "Worker", render: (row) => row.worker_name || row.advocate_name || "Awaiting worker" }, { key: "title", label: "Draft", render: (row) => row.title || "Marketplace draft" }, { key: "payout_amount", label: "Payout", render: (row) => money(row.payout_amount || row.gross_amount || row.amount) }, { key: "status", label: "Status", render: (row) => statusLabel(row.status || (row.settlement_ready ? "ready" : "in progress")) }]} rows={visible} empty="No marketplace workers found." />;
+}
+
+function MarketplaceAdminTransactions({ transactions, query }) {
+  const visible = transactions.filter((transaction) => `${transaction.legal_service || transaction.title || ""} ${transaction.requester_name || ""} ${transaction.advocate_name || ""} ${transaction.payment_id || ""}`.toLowerCase().includes(query.trim().toLowerCase()));
+  return <DataTable title="Transactions" columns={[{ key: "date", label: "Date", render: (row) => row.date || row.created_at ? new Date(row.date || row.created_at).toLocaleDateString("en-IN") : "-" }, { key: "legal_service", label: "Legal service", render: (row) => row.legal_service || row.title || "Marketplace draft" }, { key: "amount", label: "Amount", render: (row) => money(row.amount || row.payment_amount || row.gross_amount) }, { key: "status", label: "Status", render: (row) => statusLabel(row.status) }]} rows={visible} empty="No marketplace transactions found." />;
+}
+
 export default function MarketplaceAdmin() {
   const [records, setRecords] = useState([]);
   const [users, setUsers] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [query, setQuery] = useState("");
+  const [activeView, setActiveView] = useState("overview");
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
@@ -61,8 +88,11 @@ export default function MarketplaceAdmin() {
   return <div className="marketplace-admin-page">
     <header className="marketplace-admin-header"><div><p className="marketplace-admin-eyebrow">Legal Marketplace / Admin</p><h1>Marketplace overview</h1><p>Review users, drafts, transactions, and settlement readiness from one screen.</p></div><div className="marketplace-admin-header-actions"><label><span>Search</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search marketplace data" /></label><button type="button" onClick={load} disabled={loading}>{loading ? "Loading..." : "Refresh"}</button></div></header>
     {message && <div className="marketplace-admin-message" role="alert">{message}</div>}
-    <section className="marketplace-admin-summary"><SummaryCard label="Marketplace records" value={records.length} hint="Current settlement records" tone="gold" /><SummaryCard label="Completed work" value={completed} hint="Ready or already settled" tone="green" /><SummaryCard label="Pending action" value={pending} hint="Needs workflow attention" tone="blue" /><SummaryCard label="Gross value" value={money(totalValue)} hint="Across current records" tone="orange" /></section>
-    <div className="marketplace-admin-grid"><DataTable title="Marketplace users" columns={[{ key: "name", label: "Name", render: (row) => row.name || row.full_name || "Unnamed user" }, { key: "email", label: "Email" }, { key: "role", label: "Role" }, { key: "status", label: "Status", className: (row) => `marketplace-admin-status ${String(row.status || "active").toLowerCase()}` }]} rows={visibleUsers} empty="No marketplace users found." /><DataTable title="Recent transactions" columns={[{ key: "legal_service", label: "Service", render: (row) => row.legal_service || row.title || "Marketplace draft" }, { key: "requester_name", label: "Requester" }, { key: "amount", label: "Amount", render: (row) => money(row.amount || row.payment_amount || row.gross_amount) }, { key: "status", label: "Status", render: (row) => statusLabel(row.status) }]} rows={visibleTransactions} empty="No marketplace transactions found." /></div>
-    <DataTable title="Settlement review" columns={[{ key: "title", label: "Draft", render: (row) => row.title || row.legal_service || `Requirement #${row.id}` }, { key: "advocate_name", label: "Advocate", render: (row) => row.advocate_name || row.worker_name || "Awaiting advocate" }, { key: "gross_amount", label: "Value", render: (row) => money(row.gross_amount || row.amount) }, { key: "status", label: "Status", render: (row) => statusLabel(row.status || (row.settlement_ready ? "ready_for_settlement" : "payment_held")) }]} rows={records} empty="No settlement records found." />
+    <ViewTabs activeView={activeView} onChange={setActiveView} />
+    {activeView === "overview" && <><section className="marketplace-admin-summary"><SummaryCard label="Marketplace records" value={records.length} hint="Current settlement records" tone="gold" /><SummaryCard label="Completed work" value={completed} hint="Ready or already settled" tone="green" /><SummaryCard label="Pending action" value={pending} hint="Needs workflow attention" tone="blue" /><SummaryCard label="Gross value" value={money(totalValue)} hint="Across current records" tone="orange" /></section><div className="marketplace-admin-grid"><DataTable title="Marketplace users" columns={[{ key: "name", label: "Name", render: (row) => row.name || row.full_name || "Unnamed user" }, { key: "email", label: "Email" }, { key: "role", label: "Role" }, { key: "status", label: "Status", className: (row) => `marketplace-admin-status ${String(row.status || "active").toLowerCase()}` }]} rows={visibleUsers} empty="No marketplace users found." /><DataTable title="Recent transactions" columns={[{ key: "legal_service", label: "Service", render: (row) => row.legal_service || row.title || "Marketplace draft" }, { key: "requester_name", label: "Requester" }, { key: "amount", label: "Amount", render: (row) => money(row.amount || row.payment_amount || row.gross_amount) }, { key: "status", label: "Status", render: (row) => statusLabel(row.status) }]} rows={visibleTransactions} empty="No marketplace transactions found." /></div><DataTable title="Settlement review" columns={[{ key: "title", label: "Draft", render: (row) => row.title || row.legal_service || `Requirement #${row.id}` }, { key: "advocate_name", label: "Advocate", render: (row) => row.advocate_name || row.worker_name || "Awaiting advocate" }, { key: "gross_amount", label: "Value", render: (row) => money(row.gross_amount || row.amount) }, { key: "status", label: "Status", render: (row) => statusLabel(row.status || (row.settlement_ready ? "ready_for_settlement" : "payment_held")) }]} rows={records} empty="No settlement records found." /></>}
+    {activeView === "review" && <MarketplaceAdminReview records={records} query={query} />}
+    {activeView === "posts" && <MarketplaceAdminDraftPosts records={records} query={query} />}
+    {activeView === "workers" && <MarketplaceAdminWorkers records={records} query={query} />}
+    {activeView === "transactions" && <MarketplaceAdminTransactions transactions={transactions} query={query} />}
   </div>;
 }
