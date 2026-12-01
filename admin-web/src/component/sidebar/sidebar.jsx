@@ -45,7 +45,13 @@ const NAV_GROUPS = [
       { key: "playbooks-to-approve", to: "/playbooks-to-approve", label: "Playbooks to approve", icon: LuClipboardCheck },
       { key: "legal-terms", to: "/legal-terms", label: "Legal terms", icon: LuScale  },
        { key: "advocatereview", to: "/advocatereview", label: "Advocate review", icon: LuClipboardCheck  },
-       { key: "marketplace-admin", to: "/marketplace-admin", label: "Marketplace admin", icon: LuScale  },
+       { key: "marketplace-admin", to: "/marketplace-admin", label: "Marketplace admin", icon: LuScale, children: [
+         { key: "marketplace-overview", view: "overview", label: "Overview" },
+         { key: "marketplace-review", view: "review", label: "Advocate review" },
+         { key: "marketplace-posts", view: "posts", label: "Draft posts" },
+         { key: "marketplace-workers", view: "workers", label: "Workers" },
+         { key: "marketplace-transactions", view: "transactions", label: "Transactions" },
+       ] },
       { key: "blogupload", to: "/blogupload", label: "Blog Upload", icon: LuFileText  },
   ]},
   {
@@ -217,10 +223,10 @@ const Sidebar = ({ collapsed = false, onToggleCollapse = () => {} }) => {
             <div className="jb-nav-group" key={group.title}>
               <p className="jb-nav-title">{group.title}</p>
               <ul>
-                {group.items.map(({ key, to, label, icon: Icon }) => {
+                {group.items.map(({ key, to, label, icon: Icon, children }) => {
                   const active = location.pathname.toLowerCase() === to.toLowerCase();
                   return (
-                    <li key={key}>
+                    <li key={key} className={children && active ? "jb-nav-parent" : undefined}>
                       <Link
                         to={to}
                         className={`jb-nav-link ${active ? "is-active" : ""}`}
@@ -230,6 +236,10 @@ const Sidebar = ({ collapsed = false, onToggleCollapse = () => {} }) => {
                         <Icon className="jb-nav-icon" aria-hidden="true" />
                         <span className="jb-nav-label">{label}</span>
                       </Link>
+                      {children && active && <ul className="jb-nav-children">{children.map((child) => {
+                        const childActive = new URLSearchParams(location.search).get("view") === child.view || (!location.search && child.view === "overview");
+                        return <li key={child.key}><Link to={`${to}?view=${child.view}`} className={`jb-nav-child-link ${childActive ? "is-active" : ""}`}>{child.label}</Link></li>;
+                      })}</ul>}
                     </li>
                   );
                 })}

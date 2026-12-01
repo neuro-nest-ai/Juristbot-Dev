@@ -33,13 +33,14 @@ const handleLogin = async (e) => {
       pass_word: password,
     });
 
-    const { id, username, role, screens,referral_code } = response.data;
+    const { id, username, role, screens, referral_code, token } = response.data;
 
     localStorage.setItem('userId', id);
     localStorage.setItem('username', username);
     localStorage.setItem('role', role);
     localStorage.setItem('screens', JSON.stringify(screens));
     localStorage.setItem('referral_code', referral_code);
+    localStorage.setItem('authToken', token || '');
 
     toast.success("Login successful!");
 
