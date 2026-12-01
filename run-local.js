@@ -8,7 +8,7 @@ process.env.DEMO_ADVOCATE_LOGIN_EMAIL = 'steffi.francis98@gmail.com';
 process.env.DEMO_ADMIN_NOTIFICATION_EMAIL = 'steffi@neuronestai.in';
 process.env.DEMO_ADMIN_LOGIN_EMAIL = 'demo.admin@juristbot.local';
 process.env.DEMO_ADMIN_LOGIN_PASSWORD = 'Admin@12345';
-process.env.CORS_ORIGIN_CLIENT = 'http://localhost:3000,http://localhost:3004,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:3004,http://127.0.0.1:5173,http://192.168.1.105:3000';
+process.env.CORS_ORIGIN_CLIENT = 'http://localhost:3000,http://localhost:3004,http://localhost:3012,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:3004,http://127.0.0.1:3012,http://127.0.0.1:5173,http://192.168.1.105:3000';
 // Marketplace data must persist in MySQL across API restarts.
 process.env.MARKETPLACE_MEMORY_MODE = 'false';
 process.env.MARKETPLACE_DB_ONLY = 'true';

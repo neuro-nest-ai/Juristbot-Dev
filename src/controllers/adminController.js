@@ -10,6 +10,7 @@ require('dotenv').config();
 const nodemailer = require("nodemailer");
 const ExcelJS = require('exceljs');
 const crypto = require('crypto');
+const jwt = require('jsonwebtoken');
 const { getIO } = require('../../test');
 const { console } = require('inspector');
 
@@ -58,6 +59,21 @@ exports.adminLogin = (req, res) => {
     }
 
     if (results.length === 0) {
+      if (
+        process.env.NODE_ENV === 'Dev' &&
+        email === process.env.DEMO_ADMIN_LOGIN_EMAIL &&
+        pass_word === process.env.DEMO_ADMIN_LOGIN_PASSWORD
+      ) {
+        return res.status(200).json({
+          message: 'Login successful',
+          id: 'demo-admin',
+          username: 'Super Admin',
+          role: 'admin',
+          screens: ['dashboard', 'Subscribtion', 'trail-subscribtion', 'drafts', 'transaction', 'billing-sync', 'marketplace-admin', 'user-list', 'referrals', 'documents', 'documentsverify', 'quessionchat', 'chathistorylist', 'blogupload'],
+          referral_code: null,
+          token: jwt.sign({ id: 'demo-admin', username: 'Super Admin', role: 'admin', email }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' })
+        });
+      }
       return res.status(404).json({ message: 'User not found or invalid credentials' });
     }
 
@@ -93,7 +109,13 @@ exports.adminLogin = (req, res) => {
         username: user.username,
         role: user.role,
         screens: parsedScreens,
-        referral_code: user.referral_code
+        referral_code: user.referral_code,
+        token: jwt.sign({
+          id: user.id,
+          username: user.username,
+          role: user.role || 'admin',
+          email: user.email
+        }, process.env.JWT_SECRET_KEY, { expiresIn: '7h' })
       });
 
     } catch (error) {
